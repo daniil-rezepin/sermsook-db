@@ -1,0 +1,22 @@
+===============================================================================
+ CP4 step 3: push    2026-12-01 00:15:52
+===============================================================================
+2026-12-01 00:15:52  1. Export the local database: pg_dump --no-owner --no-acl (as backup_agent, read-only)
+2026-12-01 00:15:52  [ OK ] Dump written: backups/cloud/sermsook_local_20261201_001552.sql (236K, 0 s), SHA-256 717a75fce22db976...
+2026-12-01 00:15:52     The dump has no owners and no GRANTs (--no-owner --no-acl): 0 such lines
+2026-12-01 00:15:52  2. Create the cloud database 'sermsook' (Thai ICU collation, like the local one)
+2026-12-01 00:15:53  [ OK ] Created with LOCALE_PROVIDER icu ICU_LOCALE 'th-TH' LOCALE 'C.UTF-8'
+2026-12-01 00:15:53  [ OK ] Database time zone set to Asia/Bangkok (the local server's setting is in postgresql.conf, which pg_dump does not copy)
+2026-12-01 00:15:53  3. Import the file into Aiven (psql, as avnadmin)
+2026-12-01 00:15:58  [ OK ] Import finished with 0 errors in 5 s
+2026-12-01 00:15:58  4. Privileges: --no-acl leaves out GRANTs and REVOKEs, so routines fall back to the default (PUBLIC may EXECUTE)
+2026-12-01 00:15:58     Routines that any account (PUBLIC) may run: local 0, cloud copy after import 5
+          audit.log_change()  (SECURITY DEFINER: runs with the owner's rights)
+          audit.protect_log()
+          clinic.check_payment_total()
+          clinic.find_patient(text)  (SECURITY DEFINER: runs with the owner's rights)
+          clinic.record_payment(integer,numeric,text)
+2026-12-01 00:15:59  [ OK ] Fixed: REVOKE ALL ON ALL ROUTINES IN SCHEMA clinic, report, audit FROM PUBLIC -> now 0 (as locally)
+   Cloud copy: 9118 kB, owner avnadmin, collation icu th-TH
+
+STEP RESULT: OK ✓

@@ -1,0 +1,131 @@
+===============================================================================
+ CP4 step 2: logic-local    2026-12-01 00:15:52
+===============================================================================
+2026-12-01 00:15:52  database/cp4_logic.sql on the LOCAL database, as dba_daniil (TLS)
+-------------------------------------------------------------------------------
+
+=== Installed objects ===
+        name         |       kind       |                            arguments                             
+---------------------+------------------+------------------------------------------------------------------
+ record_payment      | procedure        | IN p_treatment_id integer, IN p_amount numeric, IN p_method text
+ check_payment_total | trigger function | 
+
+         trigger         | on_table |                             fires                             
+-------------------------+----------+---------------------------------------------------------------
+ payments_not_over_price | payments | BEFORE INSERT OR UPDATE OF amount, treatment_id, FOR EACH ROW
+
+
+=== Test data: patient 999900 (passport), visits A and B (status arrived, each one treatment of 1,500 THB) ===
+
+=== Test 1: CALL ... COMMIT -> the data changes ===
+Before:
+ visit | treatment | status  |  price  | paid | payments 
+-------+-----------+---------+---------+------+----------
+ A     |       375 | arrived | 1500.00 |    0 |        0
+
+BEGIN;
+BEGIN
+CALL clinic.record_payment(375, 1500.00, 'qr');
+psql:database/cp4_logic.sql:272: NOTICE:  payment 358 recorded: 1500.00 THB by qr; appointment 454 is done
+CALL
+COMMIT;
+COMMIT
+After (visit A: arrived -> done, paid 0.00 -> 1500.00):
+ visit | treatment | status |  price  |  paid   | payments 
+-------+-----------+--------+---------+---------+----------
+ A     |       375 | done   | 1500.00 | 1500.00 |        1
+
+
+=== Test 2: CALL with a wrong treatment number ... ROLLBACK -> nothing changes ===
+BEGIN;
+BEGIN
+CALL clinic.record_payment(999999, 100.00, 'cash');
+psql:database/cp4_logic.sql:286: ERROR:  treatment 999999 not found
+CONTEXT:  PL/pgSQL function record_payment(integer,numeric,text) line 22 at RAISE
+ROLLBACK;
+ROLLBACK
+ payments_before | payments_after | total_before | total_after |   result    
+-----------------+----------------+--------------+-------------+-------------
+             357 |            357 |    338490.00 |   338490.00 | unchanged ✓
+
+
+=== Test 3: CALL with 15000 instead of 1500 ... ROLLBACK -> nothing changes ===
+The procedure first sets visit B to done, then the trigger refuses the payment;
+the ROLLBACK also undoes the status change (all or nothing).
+Before:
+ visit | treatment | status  |  price  | paid | payments 
+-------+-----------+---------+---------+------+----------
+ B     |       376 | arrived | 1500.00 |    0 |        0
+
+BEGIN;
+BEGIN
+CALL clinic.record_payment(376, 15000.00, 'cash');
+psql:database/cp4_logic.sql:306: ERROR:  payment refused: treatment 376 costs 1500.00 THB and 0.00 THB is already paid, so 15000.00 THB is too much
+HINT:  At most 1500.00 THB can still be paid for this treatment.
+CONTEXT:  PL/pgSQL function check_payment_total() line 23 at RAISE
+SQL statement "INSERT INTO clinic.payments (treatment_id, amount, method, is_synthetic)
+  VALUES (p_treatment_id, p_amount, p_method, v_synthetic)
+  RETURNING payment_id"
+PL/pgSQL function record_payment(integer,numeric,text) line 34 at SQL statement
+ROLLBACK;
+ROLLBACK
+After (still arrived, still 0.00 paid):
+ visit | treatment | status  |  price  | paid | payments 
+-------+-----------+---------+---------+------+----------
+ B     |       376 | arrived | 1500.00 |    0 |        0
+
+ payments_after | total_after | done_visits_after |   result    
+----------------+-------------+-------------------+-------------
+            357 |   338490.00 |               314 | unchanged ✓
+
+
+=== Test 4: the trigger on direct changes (row before, action, result) ===
+4a. Visit A is paid in full. Someone edits its payment to 15000:
+ payment_id | treatment_id | amount  | method 
+------------+--------------+---------+--------
+        358 |          375 | 1500.00 | qr
+
+UPDATE clinic.payments SET amount = 15000.00 WHERE payment_id = 358;
+psql:database/cp4_logic.sql:327: ERROR:  payment refused: treatment 375 costs 1500.00 THB and 0.00 THB is already paid, so 15000.00 THB is too much
+HINT:  At most 1500.00 THB can still be paid for this treatment.
+CONTEXT:  PL/pgSQL function check_payment_total() line 23 at RAISE
+Result: refused, the row is unchanged:
+ payment_id | treatment_id | amount  | method 
+------------+--------------+---------+--------
+        358 |          375 | 1500.00 | qr
+
+
+4b. Visit B (price 1500, nothing paid): a first payment of 1000 is allowed:
+INSERT INTO clinic.payments (treatment_id, amount, method, is_synthetic) VALUES (376, 1000.00, 'cash', true);
+INSERT 0 1
+ visit | treatment | status  |  price  |  paid   | payments 
+-------+-----------+---------+---------+---------+----------
+ B     |       376 | arrived | 1500.00 | 1000.00 |        1
+
+4c. A second payment of 600 would make 1600 > 1500:
+INSERT INTO clinic.payments (treatment_id, amount, method, is_synthetic) VALUES (376, 600.00, 'cash', true);
+psql:database/cp4_logic.sql:341: ERROR:  payment refused: treatment 376 costs 1500.00 THB and 1000.00 THB is already paid, so 600.00 THB is too much
+HINT:  At most 500.00 THB can still be paid for this treatment.
+CONTEXT:  PL/pgSQL function check_payment_total() line 23 at RAISE
+Result: refused, still 1000.00 paid in 1 payment:
+ visit | treatment | status  |  price  |  paid   | payments 
+-------+-----------+---------+---------+---------+----------
+ B     |       376 | arrived | 1500.00 | 1000.00 |        1
+
+
+=== Audit trail of this run (existing audit trigger, sql/04_audit.sql) ===
+ log_id |    at    |  db_user   |     table_name      | action |              change               
+--------+----------+------------+---------------------+--------+-----------------------------------
+     37 | 00:15:52 | dba_daniil | clinic.appointments | UPDATE | CP4 test visit A: arrived -> done
+     38 | 00:15:52 | dba_daniil | clinic.payments     | INSERT | treatment 375: 1500.00 THB qr
+     40 | 00:15:52 | dba_daniil | clinic.payments     | INSERT | treatment 376: 1000.00 THB cash
+
+Refused and rolled-back changes left no entry: only what was committed is logged.
+DEALLOCATE
+RESET
+
+=== CP4 logic: done ===
+-------------------------------------------------------------------------------
+2026-12-01 00:15:52  [ OK ] cp4_logic.sql finished (exit code 0)
+
+STEP RESULT: OK ✓

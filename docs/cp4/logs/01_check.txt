@@ -1,0 +1,16 @@
+===============================================================================
+ CP4 step 1: check    2026-12-01 00:15:51
+===============================================================================
+2026-12-01 00:15:51  [NOTE] Saved the local server's certificate to secrets/certs/local_server.crt (first run: trusted on first use)
+2026-12-01 00:15:51  Local database: db:5432/sermsook as backup_agent (TLS, certificate checked)
+  PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  TLS TLSv1.3, TLS_AES_256_GCM_SHA384
+2026-12-01 00:15:51  [ OK ] Local database reachable
+2026-12-01 00:15:51  Aiven: <aiven-host>:<port>/defaultdb as avnadmin (TLS, sslmode=verify-full, provider CA)
+  PostgreSQL 18.7 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 15.3.1 20260722 (Red Hat 15.3.1-1), 64-bit
+  TLS TLSv1.3, TLS_AES_256_GCM_SHA384
+  avnadmin: superuser=false, createdb=true, createrole=true
+2026-12-01 00:15:51  [ OK ] Aiven reachable
+2026-12-01 00:15:51  [ OK ] Client tools (PostgreSQL 18) can dump and restore the server (PostgreSQL 18)
+
+STEP RESULT: OK ✓

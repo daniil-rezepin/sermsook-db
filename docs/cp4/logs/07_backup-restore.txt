@@ -1,0 +1,64 @@
+===============================================================================
+ CP4 step 7: backup-restore    2026-12-01 00:16:11
+===============================================================================
+2026-12-01 00:16:11  1. Back up the cloud copy: pg_dump -Fc --no-owner --no-acl
+2026-12-01 00:16:15  [ OK ] Backup: backups/cloud/sermsook_cloud_20261201_001611.dump (72K, 4 s)
+2026-12-01 00:16:15  [ OK ] SHA-256 b1686ad7ad89d9c1fbb3f9e7dd3d1871f756d81bdff9353cb9545142aec6787c
+2026-12-01 00:16:15     Contents: 8 tables with data, 5 functions/procedures, 15 triggers
+          252; 1255 16502 FUNCTION clinic check_payment_total() avnadmin
+          254; 1255 16504 PROCEDURE clinic record_payment(integer, numeric, text) avnadmin
+          4459; 2620 16685 TRIGGER clinic payments payments_not_over_price avnadmin
+2026-12-01 00:16:15  2. Restore into a SEPARATE test database 'sermsook_restore_test' (never over the original 'sermsook')
+2026-12-01 00:16:16  [ OK ] Empty database sermsook_restore_test created
+2026-12-01 00:16:21  [ OK ] pg_restore finished with 0 errors in 5 s
+2026-12-01 00:16:21  [ OK ] Test database closed like the copy: no CONNECT and no EXECUTE for PUBLIC (--no-acl does not keep them)
+2026-12-01 00:16:21  3. Compare the cloud copy with the restored test database
+
+    Table                         Cloud   Restored   Rows  SHA-256 Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------
+    clinic.staff                      4          4   ✓   match   445c7bb7a69a2acc
+    clinic.patients                 251        251   ✓   match   777f266e87994677
+    clinic.medical_history          244        244   ✓   match   c51ffe1587f4205c
+    clinic.procedures                31         31   ✓   match   5e5cf383f2f70f09
+    clinic.appointments             454        454   ✓   match   fcb80422213f30c2
+    clinic.treatments               375        375   ✓   match   002ede7aaf29f162
+    clinic.payments                 358        358   ✓   match   89a45308e269af68
+    audit.audit_log                  28         28   ✓   match   5eced50c5782836e
+    TOTAL (8 tables)               1745       1745
+
+    Exact row counts + table content SHA-256: 8 of 8 tables identical (1745 rows -> 1745 rows) ✓
+2026-12-01 00:16:23  [ OK ] Row counts and content match ✓
+2026-12-01 00:16:25  [ OK ] All 8 tables have the same row counts
+2026-12-01 00:16:25  [ OK ] Same 5 routines and 15 triggers (definitions identical, md5)
+2026-12-01 00:16:25  4. The procedure and trigger came back and work in the restored database (rolled back):
+          SELECT p.oid::regprocedure AS routine FROM pg_proc p WHERE p.proname IN ('record_payment', 'check_payment_total');
+                             routine                   
+          ---------------------------------------------
+           clinic.check_payment_total()
+           clinic.record_payment(integer,numeric,text)
+          (2 rows)
+          
+          SELECT tgname, tgrelid::regclass FROM pg_trigger WHERE tgname = 'payments_not_over_price';
+                   tgname          |     tgrelid     
+          -------------------------+-----------------
+           payments_not_over_price | clinic.payments
+          (1 row)
+          
+          BEGIN;
+          BEGIN
+          CALL clinic.record_payment(999999, 100.00, 'cash');
+          ERROR:  treatment 999999 not found
+          CONTEXT:  PL/pgSQL function clinic.record_payment(integer,numeric,text) line 22 at RAISE
+          ROLLBACK;
+          ROLLBACK
+          BEGIN;
+          BEGIN
+          UPDATE clinic.payments SET amount = amount * 100 WHERE payment_id = (SELECT min(payment_id) FROM clinic.payments);
+          ERROR:  payment refused: treatment 1 costs 800.00 THB and 0.00 THB is already paid, so 80000.00 THB is too much
+          HINT:  At most 800.00 THB can still be paid for this treatment.
+          CONTEXT:  PL/pgSQL function clinic.check_payment_total() line 23 at RAISE
+          ROLLBACK;
+          ROLLBACK
+2026-12-01 00:16:25  [ OK ] Both refused as designed: the procedure checks its input, the trigger blocks the overpayment ✓
+
+STEP RESULT: OK ✓

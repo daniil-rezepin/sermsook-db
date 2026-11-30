@@ -1,0 +1,58 @@
+===============================================================================
+ CP4 step 5: logic-cloud    2026-12-01 00:16:05
+===============================================================================
+2026-12-01 00:16:05  The MIGRATED procedure and trigger (not re-created) run in the cloud copy; everything is rolled back
+-------------------------------------------------------------------------------
+SELECT p.oid::regprocedure AS routine, CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END AS kind,
+       pg_get_userbyid(p.proowner) AS owner
+  FROM pg_proc p WHERE p.proname IN ('record_payment', 'check_payment_total');
+                   routine                   |   kind    |  owner   
+---------------------------------------------+-----------+----------
+ clinic.check_payment_total()                | function  | avnadmin
+ clinic.record_payment(integer,numeric,text) | procedure | avnadmin
+
+SELECT tgname, tgrelid::regclass AS on_table FROM pg_trigger WHERE tgname = 'payments_not_over_price';
+         tgname          |    on_table     
+-------------------------+-----------------
+ payments_not_over_price | clinic.payments
+
+BEGIN;
+BEGIN
+INSERT INTO clinic.appointments (dn, staff_id, appt_time, purpose, status, is_synthetic)
+SELECT coalesce((SELECT dn FROM clinic.patients WHERE dn = 999900), (SELECT min(dn) FROM clinic.patients)),
+       (SELECT min(staff_id) FROM clinic.staff WHERE position = 'dentist'), now(), 'CP4 cloud test', 'arrived', true
+RETURNING appt_id AS cloud_appt 
+INSERT 0 1
+INSERT INTO clinic.treatments (appt_id, procedure_id, tooth_no, is_synthetic)
+SELECT 456, procedure_id, 36, true FROM clinic.procedures WHERE price > 0
+ ORDER BY (name_en = 'CP4 test: scaling') DESC, procedure_id LIMIT 1
+RETURNING treatment_id AS cloud_tr 
+INSERT 0 1
+SELECT pr.price AS cloud_price FROM clinic.treatments t JOIN clinic.procedures pr USING (procedure_id) WHERE t.treatment_id = 377 
+CALL clinic.record_payment(377, 1500.00, 'transfer');
+NOTICE:  payment 362 recorded: 1500.00 THB by transfer; appointment 456 is done
+CALL
+SELECT a.status, sum(y.amount) AS paid FROM clinic.appointments a
+  JOIN clinic.treatments t ON t.appt_id = a.appt_id JOIN clinic.payments y ON y.treatment_id = t.treatment_id
+ WHERE a.appt_id = 456 GROUP BY a.status;
+ status |  paid   
+--------+---------
+ done   | 1500.00
+
+SAVEPOINT trigger_test;
+SAVEPOINT
+UPDATE clinic.payments SET amount = 15000.00 WHERE treatment_id = 377;
+ERROR:  payment refused: treatment 377 costs 1500.00 THB and 0.00 THB is already paid, so 15000.00 THB is too much
+HINT:  At most 1500.00 THB can still be paid for this treatment.
+CONTEXT:  PL/pgSQL function clinic.check_payment_total() line 23 at RAISE
+ROLLBACK TO SAVEPOINT trigger_test;
+ROLLBACK
+CALL clinic.record_payment(999999, 100.00, 'cash');
+ERROR:  treatment 999999 not found
+CONTEXT:  PL/pgSQL function clinic.record_payment(integer,numeric,text) line 22 at RAISE
+ROLLBACK;
+ROLLBACK
+-------------------------------------------------------------------------------
+2026-12-01 00:16:06  [ OK ] Procedure and trigger work in the cloud; after ROLLBACK the copy is unchanged (payments/appointments/treatments 358/454/375 -> 358/454/375) ✓
+
+STEP RESULT: OK ✓

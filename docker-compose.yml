@@ -1,0 +1,181 @@
+# =====================================================================
+#  Sermsook Dental Clinic - PostgreSQL 16 in Docker
+#  IT321 Capstone, Stages 3-5 + CP4 | Student ID 202200246
+#  Start:    docker compose up -d          (database + backup scheduler)
+#  Check:    docker compose --profile check run --rm checker
+#  Backup:   docker compose run --rm backup nightly      (also runs by itself at 19:45)
+#  Restore:  see the DR plan runbook (docker compose --profile restore run --rm restore ...)
+#  At the clinic, point "walarchive" at a second disk, USB_DIR at the USB
+#  disk and OFFSITE_DIR at a cloud-synced folder (set them in .env).
+# =====================================================================
+name: sermsook
+
+services:
+  # One-off job, runs as root and then exits:
+  #  - creates this server's own TLS certificate (key owned by postgres, mode 600)
+  #  - gives the WAL archive volume to the postgres user (R1)
+  prepare:
+    image: postgres:16
+    user: root
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -e
+        if [ ! -f /certs/server.key ]; then
+          openssl req -new -x509 -days 825 -nodes -newkey rsa:2048 \
+            -subj "/O=Sermsook Dental Clinic (IT321 lab)/CN=sermsook-db" \
+            -keyout /certs/server.key -out /certs/server.crt
+          echo "New TLS certificate created."
+        fi
+        chown postgres:postgres /certs/server.key /certs/server.crt
+        chmod 600 /certs/server.key
+        chmod 644 /certs/server.crt
+        chown postgres:postgres /wal_archive
+        chmod 700 /wal_archive
+    volumes:
+      - certs:/certs
+      - walarchive:/wal_archive
+    restart: "no"
+
+  db:
+    image: postgres:16
+    container_name: sermsook-db
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    env_file: .env
+    environment:
+      TZ: Asia/Bangkok
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    ports:
+      - "${HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data              # database files (named volume)
+      - certs:/etc/postgresql/certs:ro               # TLS key and certificate
+      - walarchive:/var/lib/postgresql/wal_archive   # R1: WAL copies on a second volume
+      - ./config/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./config/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./sql:/docker-entrypoint-initdb.d:ro          # runs once, on an empty volume
+    shm_size: 256mb
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped          # comes back by itself after a power cut
+    healthcheck:
+      # Plain TCP probe: healthy only when the real server listens (not during
+      # first-start setup). pg_isready would add 2 FATAL lines to the log every
+      # time, because pg_hba.conf rejects it; this adds 1 harmless line.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5432"]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # Helper services have NO depends_on on purpose: "docker compose run" would
+  # otherwise start the db service, and after a disaster that creates a NEW,
+  # freshly seeded database on the empty volume instead of waiting for the
+  # restore (found while preparing the DR drill).
+  #
+  # Backup scheduler (backup/backup.sh). Runs all the time: nightly set at
+  # NIGHTLY_AT, catch-up after a power cut, encrypted WAL to off-site every
+  # WAL_SYNC_MIN minutes. Only the backup password enters this container.
+  backup:
+    image: postgres:16
+    container_name: sermsook-backup
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /backup/backup.sh > /tmp/backup.sh && exec bash /tmp/backup.sh \"$$@\"", "backup.sh"]
+    command: ["schedule"]
+    environment:
+      TZ: Asia/Bangkok
+      DB_HOST: db
+      PGPASSWORD: ${PW_BACKUP_AGENT}
+      NIGHTLY_AT: ${NIGHTLY_AT:-19:45}
+      WAL_SYNC_MIN: ${WAL_SYNC_MIN:-10}
+      KEEP_DAILY_DAYS: "30"
+      KEEP_MONTHLY: "12"
+      WAL_KEEP_DAYS: "7"
+    volumes:
+      - ./backup:/backup:ro
+      - ./backups:/backups                               # copy 1: laptop disk (+ logs)
+      - ${USB_DIR:-./backups_usb}:/usb                   # copy 2: USB disk
+      - ${OFFSITE_DIR:-./backups_offsite}:/offsite       # copy 3: cloud-synced folder
+      - ./secrets:/secrets                               # encryption key (not in any backup)
+      - ./offline:/offline                               # R10 printable list
+      - ./config:/project/config:ro
+      - walarchive:/var/lib/postgresql/wal_archive
+    restart: unless-stopped
+
+  # Disaster recovery restore (backup/restore.sh). Only with the db stopped.
+  restore:
+    image: postgres:16
+    profiles: ["restore"]
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /backup/restore.sh > /tmp/restore.sh && exec bash /tmp/restore.sh \"$$@\"", "restore.sh"]
+    environment:
+      TZ: Asia/Bangkok
+    volumes:
+      - ./backup:/backup:ro
+      - pgdata:/var/lib/postgresql/data
+      - walarchive:/var/lib/postgresql/wal_archive
+      - ./backups:/backups
+      - ${USB_DIR:-./backups_usb}:/usb:ro
+      - ${OFFSITE_DIR:-./backups_offsite}:/offsite:ro
+      - ./secrets:/secrets:ro
+
+  # RPO drill: writes one time-stamped row every 30 s as the front desk.
+  drill:
+    image: postgres:16
+    profiles: ["drill"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+    volumes:
+      - ./checks:/checks:ro
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /checks/drill_writes.sh > /tmp/d.sh && exec bash /tmp/d.sh \"$$@\"", "drill"]
+
+  # Self-check of the requirements (R1, R5-R10 and course scope). Uses the same image, so
+  # nothing needs to be installed on the host.
+  checker:
+    image: postgres:16
+    profiles: ["check"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+    volumes:
+      - ./checks:/checks:ro
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /checks/check_requirements.sh | bash"]
+
+  # CP4: protected copy in Aiven PostgreSQL (cloud/cp4.sh). PostgreSQL 18 client
+  # tools (Aiven's default version); they also read the local PostgreSQL 16.
+  #   docker compose --profile cloud run --rm cloud all
+  cloud:
+    image: ${CLOUD_PG_IMAGE:-postgres:18}
+    profiles: ["cloud"]
+    env_file: .env
+    environment:
+      TZ: Asia/Bangkok
+    volumes:
+      - ./cloud:/cloud:ro
+      - ./database:/database:ro
+      - ./secrets:/secrets                 # certs/aiven-ca.pem in, cloud_app.pw out (git-ignored)
+      - ./backups:/backups                 # backups/cloud: the dump files (git-ignored)
+      - ./evidence:/evidence               # evidence/cp4: masked logs
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /cloud/cp4.sh > /tmp/cp4.sh && exec bash /tmp/cp4.sh \"$$@\"", "cp4.sh"]
+    command: ["all"]
+
+  # CP4: CloudBeaver, web database manager for the local and the cloud database.
+  #   docker compose --profile cloudbeaver up -d cloudbeaver   ->  http://localhost:8978
+  # Reachable only from this PC. Gets only the public CA certificates (secrets/certs).
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest
+    profiles: ["cloudbeaver"]
+    ports:
+      - "127.0.0.1:8978:8978"
+    volumes:
+      - cloudbeaver:/opt/cloudbeaver/workspace
+      - ./secrets/certs:/certs:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  certs:
+  walarchive:
+  cloudbeaver:

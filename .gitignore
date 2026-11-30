@@ -1,0 +1,15 @@
+# Never commit secrets or backups (PDPA, DR plan section 6, CP4)
+.env
+secrets/
+backups/
+backups_usb/
+backups_offsite/
+offline/
+*.pem
+*.key
+*.crt
+*.pw
+*.dump
+# raw run logs (the curated, masked copies are in docs/)
+evidence/
+drill_evidence/

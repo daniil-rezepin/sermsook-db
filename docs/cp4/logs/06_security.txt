@@ -1,0 +1,52 @@
+===============================================================================
+ CP4 step 6: security    2026-12-01 00:16:06
+===============================================================================
+2026-12-01 00:16:06  1. A wrong password is refused
+          psql: error: connection to server at "<aiven-host>" (178.128.x.x), port <port> failed: FATAL:  password authentication failed for user "avnadmin"
+2026-12-01 00:16:07  [ OK ] Wrong password refused ✓
+2026-12-01 00:16:07  2. TLS with the provider's CA certificate, certificate checking on (sslmode=verify-full)
+          connected: ssl=true, TLSv1.3, TLS_AES_256_GCM_SHA384, 256 bits
+2026-12-01 00:16:07  [ OK ] verify-full with aiven-ca.pem: server certificate and host name checked ✓
+          CA file: subject=CN=<project-id> Project CA
+          CA file: notAfter=Nov 27 16:57:37 2036 GMT
+          server: subject=ST=service, O=<project-id>, CN=pg-<service>-1
+          server: issuer=CN=<project-id> Project CA
+          server: Verify return code: 0 (ok)
+2026-12-01 00:16:07     Same connection, but trusting a different CA (the local server's own certificate):
+          psql: error: connection to server at "<aiven-host>" (178.128.x.x), port <port> failed: SSL error: certificate verify failed
+2026-12-01 00:16:08  [ OK ] Refused: the certificate really is checked ✓
+2026-12-01 00:16:08     Without encryption (sslmode=disable):
+          psql: error: connection to server at "<aiven-host>" (178.128.x.x), port <port> failed: FATAL:  no pg_hba.conf entry for host "223.206.x.x", user "avnadmin", database "sermsook", no encryption
+2026-12-01 00:16:08  [ OK ] Refused: the server accepts only encrypted connections ✓
+2026-12-01 00:16:08  3. Restricted application account 'clinic_app' (least privilege)
+          CREATE ROLE clinic_app LOGIN CONNECTION LIMIT 5 PASSWORD '***';   -- random, kept in secrets/cloud_app.pw
+          REVOKE ALL ON DATABASE sermsook FROM PUBLIC;                    -- only named accounts may connect
+          GRANT CONNECT ON DATABASE sermsook TO clinic_app;
+          GRANT USAGE ON SCHEMA clinic TO clinic_app;
+          GRANT SELECT ON clinic.appointments, clinic.staff, clinic.procedures, clinic.v_next_7_days TO clinic_app;
+          clinic_app: superuser=false, createdb=false, createrole=false, connection limit=5
+          privileges of clinic_app: appointments:SELECT, procedures:SELECT, staff:SELECT, v_next_7_days:SELECT
+2026-12-01 00:16:09     As clinic_app:
+          SELECT count(*) AS appointments_visible FROM clinic.appointments
+           appointments_visible 
+          ----------------------
+                            454
+          (1 row)
+2026-12-01 00:16:09  [ OK ] SELECT works ✓
+          DELETE FROM clinic.appointments WHERE appt_id = 1
+          ERROR:  permission denied for table appointments
+2026-12-01 00:16:10  [ OK ] DELETE denied ✓
+          SELECT allergies FROM clinic.medical_history LIMIT 1
+          ERROR:  permission denied for table medical_history
+2026-12-01 00:16:10  [ OK ] Health data (medical_history) denied ✓
+          SELECT * FROM clinic.find_patient('a') LIMIT 1
+          ERROR:  permission denied for function find_patient
+2026-12-01 00:16:10  [ OK ] Patient search find_patient() (runs with its owner's rights) denied ✓
+          CALL clinic.record_payment(1, 1.00, 'cash')
+          ERROR:  permission denied for procedure record_payment
+2026-12-01 00:16:11  [ OK ] The payment procedure denied (not this app's job) ✓
+2026-12-01 00:16:11  4. Network: the address Aiven sees for this PC (IP allowlist in the Aiven console)
+          client address: 223.206.x.x
+2026-12-01 00:16:11  [ OK ] This address is inside the allowlist entry 223.206.x.x/32 (masked in the logs) ✓
+
+STEP RESULT: OK ✓

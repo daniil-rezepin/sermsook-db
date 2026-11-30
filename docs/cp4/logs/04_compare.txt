@@ -1,0 +1,96 @@
+===============================================================================
+ CP4 step 4: compare    2026-12-01 00:16:00
+===============================================================================
+2026-12-01 00:16:00  Structure and row counts: same catalog queries on both sides
+    Kind     Item                                           Local                    Cloud     Match
+    --------------------------------------------------------------------------------------------------
+    table    audit.audit_log                                present                  present   ✓
+    table    clinic.appointments                            present                  present   ✓
+    table    clinic.medical_history                         present                  present   ✓
+    table    clinic.patients                                present                  present   ✓
+    table    clinic.payments                                present                  present   ✓
+    table    clinic.procedures                              present                  present   ✓
+    table    clinic.staff                                   present                  present   ✓
+    table    clinic.treatments                              present                  present   ✓
+    rows     audit.audit_log                                28                       28        ✓
+    rows     clinic.appointments                            454                      454       ✓
+    rows     clinic.medical_history                         244                      244       ✓
+    rows     clinic.patients                                251                      251       ✓
+    rows     clinic.payments                                358                      358       ✓
+    rows     clinic.procedures                              31                       31        ✓
+    rows     clinic.staff                                   4                        4         ✓
+    rows     clinic.treatments                              375                      375       ✓
+    pk       audit.audit_log audit_log_pkey                 PRIMARY KEY (log_id)     same      ✓
+    pk       clinic.appointments appointments_pkey          PRIMARY KEY (appt_id)    same      ✓
+    pk       clinic.medical_history medical_history_pkey    PRIMARY KEY (dn)         same      ✓
+    pk       clinic.patients patients_pkey                  PRIMARY KEY (dn)         same      ✓
+    pk       clinic.payments payments_pkey                  PRIMARY KEY (payment_id) same      ✓
+    pk       clinic.procedures procedures_pkey              PRIMARY KEY (procedure_i same      ✓
+    pk       clinic.staff staff_pkey                        PRIMARY KEY (staff_id)   same      ✓
+    pk       clinic.treatments treatments_pkey              PRIMARY KEY (treatment_i same      ✓
+    fk       clinic.appointments appointments_dn_fkey       FOREIGN KEY (dn) REFEREN same      ✓
+    fk       clinic.appointments appointments_staff_id_fkey FOREIGN KEY (staff_id) R same      ✓
+    fk       clinic.medical_history medical_history_dn_fkey FOREIGN KEY (dn) REFEREN same      ✓
+    fk       clinic.medical_history medical_history_updated FOREIGN KEY (updated_by) same      ✓
+    fk       clinic.payments payments_treatment_id_fkey     FOREIGN KEY (treatment_i same      ✓
+    fk       clinic.treatments treatments_appt_id_fkey      FOREIGN KEY (appt_id) RE same      ✓
+    fk       clinic.treatments treatments_procedure_id_fkey FOREIGN KEY (procedure_i same      ✓
+    check    20                                                                                ✓
+    routine  audit.log_change()                             function md5:0fda0ca737f same      ✓
+    routine  audit.protect_log()                            function md5:afb47133834 same      ✓
+    routine  clinic.check_payment_total()                   function md5:489184e678d same      ✓
+    routine  clinic.find_patient(text)                      function md5:8b44f5f2bee same      ✓
+    routine  clinic.record_payment(integer,numeric,text)    procedure md5:3902ed5b94 same      ✓
+    trigger  audit.audit_log audit_log_no_truncate          md5:906c9f13eceb         same      ✓
+    trigger  audit.audit_log audit_log_protect              md5:12f9f663eb73         same      ✓
+    trigger  clinic.appointments audit_row                  md5:0a46c4824b81         same      ✓
+    trigger  clinic.appointments audit_truncate             md5:bc181b6d9ccd         same      ✓
+    trigger  clinic.medical_history audit_row               md5:7a84772e675c         same      ✓
+    trigger  clinic.medical_history audit_truncate          md5:f20e7a397934         same      ✓
+    trigger  clinic.patients audit_row                      md5:7e5971cc3869         same      ✓
+    trigger  clinic.patients audit_truncate                 md5:c4f47ba8d376         same      ✓
+    trigger  clinic.payments audit_row                      md5:af335315b8b6         same      ✓
+    trigger  clinic.payments audit_truncate                 md5:95d8ab1c0ded         same      ✓
+    trigger  clinic.payments payments_not_over_price        md5:9997976100df         same      ✓
+    trigger  clinic.staff audit_row                         md5:8b784d7c536e         same      ✓
+    trigger  clinic.staff audit_truncate                    md5:e97f7c7e3180         same      ✓
+    trigger  clinic.treatments audit_row                    md5:b57c1e85b490         same      ✓
+    trigger  clinic.treatments audit_truncate               md5:e890966fa2f9         same      ✓
+    view     clinic.v_next_7_days                           present                  present   ✓
+    view     clinic.v_records_for_review                    present                  present   ✓
+    view     report.v_monthly_summary                       present                  present   ✓
+    index    19                                                                                ✓
+
+2026-12-01 00:16:01  [ OK ] Same 8 tables with the same row counts, 8 primary keys, 7 foreign keys, 5 routines, 15 triggers ✓
+2026-12-01 00:16:01  Content: row count + SHA-256 of every row of the 8 tables (ordered by primary key, one snapshot)
+
+    Table                         Local      Cloud   Rows  SHA-256 Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------
+    clinic.staff                      4          4   ✓   match   445c7bb7a69a2acc
+    clinic.patients                 251        251   ✓   match   777f266e87994677
+    clinic.medical_history          244        244   ✓   match   c51ffe1587f4205c
+    clinic.procedures                31         31   ✓   match   5e5cf383f2f70f09
+    clinic.appointments             454        454   ✓   match   fcb80422213f30c2
+    clinic.treatments               375        375   ✓   match   002ede7aaf29f162
+    clinic.payments                 358        358   ✓   match   89a45308e269af68
+    audit.audit_log                  28         28   ✓   match   5eced50c5782836e
+    TOTAL (8 tables)               1745       1745
+
+    Exact row counts + table content SHA-256: 8 of 8 tables identical (1745 rows -> 1745 rows) ✓
+2026-12-01 00:16:02  [ OK ] Data identical in the cloud copy
+2026-12-01 00:16:02  Database properties that pg_dump does not carry
+    Property                   Local                                Cloud                               
+    --------------------------------------------------------------------------------------------------
+    server version             16.15 (Debian 16.15-1.pgdg13+2)      18.7                                
+    database collation         icu th-TH                            icu th-TH                           
+    time zone                  Asia/Bangkok                         Asia/Bangkok                        
+    owner of clinic tables     dba_role                             avnadmin                            
+    clinic roles and logins    13 of 13                             0 of 13                             
+    grants on clinic tables    19 table + 48 column                 0 table + 0 column                  
+    routines PUBLIC may run    0                                    0                                   
+    first 3 last names (A-Z)   เกตุแก้ว, แก้วมณี, ไกรทอง เกตุแก้ว, แก้วมณี, ไกรทอง
+    sort order of all names    md5 d7b03a788a96                     md5 d7b03a788a96                    
+2026-12-01 00:16:05  [NOTE] Roles, GRANTs and server settings (TLS, pg_hba, passwordcheck, logging) are not in a --no-owner --no-acl dump:
+2026-12-01 00:16:05  [NOTE] the cloud copy belongs to avnadmin, and its security is set up again in the security step
+
+STEP RESULT: OK ✓

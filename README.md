@@ -1,4 +1,4 @@
-# Sermsook Dental Clinic database (IT321 capstone, Stages 3-5 and CP4)
+# Sermsook Dental Clinic database (IT321 capstone, Stages 3-5, CP4 and final package)
 
 PostgreSQL 16 in Docker (`postgres:16`, the class image), built to my S1
 requirements (R1-R8) and S2 changes (R9, R10). Student ID 202200246.
@@ -26,6 +26,15 @@ Logs: `backups/logs/`. Restores: follow the runbook in the DR plan (section 3.7 
 202200246_S4_BackupDR.pdf). Never use `docker compose down -v` during an incident:
 it also deletes the WAL archive. The first backup creates `secrets/backup.key`;
 copy it to the sealed envelope at once - without it no backup can be opened.
+
+For the clinic staff (double-click in the project folder; the staff guide is
+`docs/final/runbook.md`):
+
+| File | What it does |
+|---|---|
+| `CHECK-LAST-BACKUP.bat` | Says in one line if last night's backup worked (green OK / yellow WARNING / red PROBLEM), and if the USB and off-site copies were checked |
+| `RESTORE-DATABASE.bat` | Only after the dentist says yes: puts the records back from the backups and checks that nothing was lost (runs `drill\drill.ps1 -Real`) |
+| `PRINT-7-DAY-LIST.bat` | Opens the printable list of the next 7 days of appointments, for paper mode |
 
 Disaster-recovery drill (Stage 5) - one timed script, Windows PowerShell:
 
@@ -82,6 +91,13 @@ Connect as a clinic account from the clinic/lab network (TLS required):
 psql "host=<server-ip> port=5432 dbname=sermsook user=chk_instructor sslmode=require"
 ```
 
+## Final package
+
+Everything for the final submission is in `docs/final/` - start with `docs/final/README.md`, which maps each
+required item (DR plan, backup schedule, retention policy, staff runbook and its classmate test, decision log,
+AI use ledger, weekly log, organisation summary, SMAART results, Exchange, reflection) to its file. Backup and
+drill logs are in `docs/logs/`.
+
 ## Files
 
 | Path | What it is |
@@ -99,13 +115,18 @@ psql "host=<server-ip> port=5432 dbname=sermsook user=chk_instructor sslmode=req
 | `backup/backup.sh` | nightly set, restore test, 3 encrypted copies, retention, WAL sync, scheduler |
 | `backup/restore.sh` | disaster-recovery restore (base backup + WAL replay, PITR) |
 | `checks/drill_writes.sh` | RPO drill: one time-stamped row every 30 s |
-| `drill/drill.ps1` | timed DR drill: incident, restore, integrity proof, evidence folder |
+| `drill/drill.ps1` | timed DR drill: incident, restore, integrity proof, evidence folder; `-Real` for a real incident |
+| `tools/check-backup.ps1` | staff check of the last nightly backup (used by `CHECK-LAST-BACKUP.bat`) |
+| `tools/restore-database.ps1` | staff restore after the dentist's yes (used by `RESTORE-DATABASE.bat`) |
+| `*.bat` | double-click launchers for the staff (see above) |
 | `database/cp4_logic.sql` | CP4: procedure, trigger, transaction tests |
 | `database/cp4_compare.sql` | CP4: comparison query for CloudBeaver (local vs cloud) |
 | `cloud/cp4.sh` | CP4: cloud copy in Aiven, comparison, security, backup and restore test |
 | `docs/cp4-evidence.md` | CP4 evidence: logs, screenshots, answers |
+| `docs/final/` | final package: DR plan, runbook, logs of decisions, AI use and weekly progress, reflection |
+| `docs/logs/` | backup, restore and drill logs (which machine made each: `docs/logs/README.md`) |
 | `.gitignore` | keeps .env, secrets/, certificates and backups out of the repository |
-| `.gitattributes` | LF line ends for scripts (they run in Linux containers) |
+| `.gitattributes` | LF line ends for Linux scripts, CRLF for PowerShell and .bat files |
 
 The scripts in `sql/` run automatically only when the data volume is empty.
 To rebuild from zero: `docker compose down -v` then `docker compose up -d`

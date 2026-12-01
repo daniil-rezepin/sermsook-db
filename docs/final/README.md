@@ -8,7 +8,7 @@ Daniil Rezepin (202200246) · IT321 capstone · Sermsook Dental Clinic. All data
 | Required item | File |
 |---|---|
 | Final backup scripts | `backup/backup.sh` (nightly set, WAL sync, verify, retention), `backup/restore.sh`, `docker-compose.yml` (`backup` service and scheduler), `drill/drill.ps1`, `tools/check-backup.ps1`, `tools/restore-database.ps1`, the three `.bat` files in the project folder |
-| Backup logs | `docs/logs/` (see `docs/logs/README.md` for which machine made each log) |
+| Backup logs | `docs/final/evidence-logs.md` (extracts and the scripts list); full logs in `docs/logs/` (see `docs/logs/README.md` for which machine made each log) |
 | Backup schedule | `docs/final/backup-schedule.md` |
 | Retention policy | `docs/final/retention-policy.md` |
 | Final DR plan (10-point checklist) | `docs/final/dr-plan.md`, sections 1–10 match checklist points 1–10 |

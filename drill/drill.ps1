@@ -1,6 +1,6 @@
 <#
   drill.ps1 - timed disaster-recovery drill, Sermsook Dental Clinic database
-  IT321 Capstone | Student 202200246 | Windows + Docker Desktop
+  IT321 Capstone | Student 202200246 | Windows + Docker Desktop | v1.2
 
   Follows the DR runbook (S4 DR plan, section 3.7) and records every step with
   its time in drill_evidence\<id>\ :
@@ -23,6 +23,12 @@
     2. after the disaster: drill\drill.ps1 -NoInject -Scenario disk -IncidentTime "14:02" -TimeLimitMinutes 45
        (-TargetTime "2026-12-01 14:01:30" for "delete" if the audit log cannot show the moment)
 
+  Real incident (used by RESTORE-DATABASE.bat, runbook for staff):
+    drill\drill.ps1 -Real -NoInject -Scenario disk -IncidentTime "14:02"
+    Without a baseline, the restored data is checked against last night's backup set:
+    every table must have at least the rows of that set (today's changes come back
+    from the WAL archive), and all requirement checks must pass.
+
   All data is synthetic. The script never deletes anything outside Docker.
   Pure ASCII on purpose (Windows PowerShell 5.1 misreads UTF-8 without BOM).
 #>
@@ -31,6 +37,7 @@ param(
   [int]$TimeLimitMinutes = 120,
   [switch]$NoInject,
   [switch]$BaselineOnly,
+  [switch]$Real,
   [string]$IncidentTime = '',
   [string]$TargetTime = ''
 )
@@ -47,6 +54,7 @@ if (-not (Test-Path 'docker-compose.yml')) { Write-Host 'Run this from the serms
 
 $Label = $Scenario
 if ($BaselineOnly) { $Label = 'baseline' }
+if ($Real) { $Label = 'incident_' + $Scenario; $NoInject = $true }
 $Id = (Fmt (Get-Date) 'yyyyMMdd_HHmmss') + '_' + $Label
 $EvRel = 'drill_evidence\' + $Id
 New-Item -ItemType Directory -Force -Path $EvRel | Out-Null
@@ -184,11 +192,17 @@ if ($BaselineOnly) {
   exit 0
 }
 
-Step 'START' ('Disaster-recovery drill on {0}. Scenario: {1}. Runbook {2}. Time limit {3} min.' -f $env:COMPUTERNAME, $Scenario, $Runbook, $TimeLimitMinutes)
+if ($Real) {
+  Step 'START' ('REAL INCIDENT on {0}. Scenario: {1}. Runbook {2}. Target: back within {3} min.' -f $env:COMPUTERNAME, $Scenario, $Runbook, $TimeLimitMinutes)
+} else {
+  Step 'START' ('Disaster-recovery drill on {0}. Scenario: {1}. Runbook {2}. Time limit {3} min.' -f $env:COMPUTERNAME, $Scenario, $Runbook, $TimeLimitMinutes)
+}
 $Before = ''
 
 # ---------------------------------------------------------------- 1. before the incident
-if ($NoInject) {
+if ($Real) {
+  Step 'PREPARE' 'Real incident: no drill baseline is used; the restored data is checked against the newest backup set'
+} elseif ($NoInject) {
   $bf = Get-ChildItem 'backups\drill\*_before.txt' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -gt (Get-Date).AddHours(-24) } | Sort-Object LastWriteTime | Select-Object -Last 1
   if ($bf) {
@@ -207,7 +221,8 @@ if ($NoInject) {
 # ---------------------------------------------------------------- 2. incident
 if ($NoInject) {
   if ($IncidentTime) { $T['incident'] = [datetime]::Parse($IncidentTime, $Inv) } else { $T['incident'] = Get-Date }
-  Step 'INCIDENT' ('Disaster caused by the drill leader at {0} (scenario: {1})' -f (Fmt ($T['incident']) 'HH:mm:ss'), $Scenario)
+  if ($Real) { Step 'INCIDENT' ('Problem started at {0} (time given by the staff member)' -f (Fmt ($T['incident']) 'HH:mm:ss')) }
+  else { Step 'INCIDENT' ('Disaster caused by the drill leader at {0} (scenario: {1})' -f (Fmt ($T['incident']) 'HH:mm:ss'), $Scenario) }
 } else {
   Mark 'incident'
   switch ($Scenario) {
@@ -258,8 +273,13 @@ Mark 'detected'
 
 # ---------------------------------------------------------------- 4. notification (DR plan 3.8)
 Step 'NOTIFY' 'Front desk switches to paper mode: appointment cards + printed 7-day list (offline\next_7_days.html)'
-Step 'NOTIFY' 'Dentist-owner (decision owner) informed and restore approved (role-played in the drill)'
-Step 'NOTIFY' ('DBA (Daniil Rezepin) starts runbook {0}' -f $Runbook)
+if ($Real) {
+  Step 'NOTIFY' 'Dentist-owner (decision owner) approved the restore (YES typed in RESTORE-DATABASE)'
+} else {
+  Step 'NOTIFY' 'Dentist-owner (decision owner) informed and restore approved (role-played in the drill)'
+}
+if ($Real) { Step 'NOTIFY' ('Runbook {0} started by {1} on {2}' -f $Runbook, $env:USERNAME, $env:COMPUTERNAME) }
+else { Step 'NOTIFY' ('DBA (Daniil Rezepin) starts runbook {0}' -f $Runbook) }
 Mark 'notified'
 
 # ---------------------------------------------------------------- 5. restore
@@ -318,15 +338,44 @@ $ig = Get-ChildItem (Join-Path $Ev '*_integrity_*.txt') | Select-Object -First 1
 if ($ig) { Copy-Item $ig.FullName (Join-Path $Ev 'integrity.txt') }
 if ($setName -and $Before) { $null = Backup "compare /backups/logs/manifest_$setName.txt /$After" 'set_manifest_vs_after' '-e LABEL_A=Backup_set -e LABEL_B=Restored' }
 $R['integrity_ok'] = ($rc -eq 0)
+$R['integrity_rule'] = 'identical to the baseline (rows + SHA-256)'
+if (-not $Before) {
+  # No baseline (real incident): WAL replay also brings back today's changes, so the
+  # restored tables cannot be identical to last night's set. Rule: nothing lost, i.e.
+  # every table has at least the rows of the set.
+  $R['integrity_rule'] = 'nothing lost: every table has at least the rows of the backup set'
+  $setFile = "backups\logs\manifest_$setName.txt"
+  if ($setName -and (Test-Path $setFile) -and (Test-Path ($After -replace '/', '\'))) {
+    $sm = Read-Manifest $setFile; $am = Read-Manifest $After; $lost = @(); $more = 0
+    foreach ($tb in $sm.Keys) {
+      $a = 0; if ($am.Contains($tb)) { $a = [int]$am[$tb] }
+      $b = [int]$sm[$tb]
+      if ($a -lt $b) { $lost += ('{0} {1} -> {2}' -f $tb, $b, $a) } else { $more += ($a - $b) }
+    }
+    $R['integrity_ok'] = ($lost.Count -eq 0)
+    $R['rows_after_backup_set'] = $more
+    if ($lost.Count -eq 0) { Step 'VERIFY' ('Nothing lost: all {0} tables have at least the rows of backup set {1}; {2} newer rows came back from the WAL archive' -f $sm.Count, $setName, $more) }
+    else { Step 'VERIFY' ('ROWS MISSING compared with backup set {0}: {1}' -f $setName, ($lost -join '; ')) }
+  } else {
+    $R['integrity_ok'] = $false
+    Step 'VERIFY' 'Could not read the backup set manifest: integrity not confirmed'
+  }
+}
 $null = Run 'docker compose --profile check run --rm -T checker' 'checker'
 $chk = Select-String -Path (Join-Path $Ev '*_checker.txt') -Pattern 'Checks passed: (\d+) / (\d+)' | Select-Object -First 1
 $R['checks'] = 'not read'
-if ($chk) { $R['checks'] = $chk.Matches[0].Groups[1].Value + ' / ' + $chk.Matches[0].Groups[2].Value }
+$checksOk = $false
+if ($chk) {
+  $R['checks'] = $chk.Matches[0].Groups[1].Value + ' / ' + $chk.Matches[0].Groups[2].Value
+  $checksOk = ($chk.Matches[0].Groups[1].Value -eq $chk.Matches[0].Groups[2].Value)
+}
+$R['checks_ok'] = $checksOk
 Mark 'confirmed'
-if ($rc -eq 0) {
-  Step 'CONFIRM' ('Recovery confirmed: 8 of 8 tables identical (exact row counts + SHA-256), requirement checks {0}' -f $R['checks'])
+if ($R['integrity_ok'] -and $checksOk) {
+  if ($Before) { Step 'CONFIRM' ('Recovery confirmed: 8 of 8 tables identical (exact row counts + SHA-256), requirement checks {0}' -f $R['checks']) }
+  else { Step 'CONFIRM' ('Recovery confirmed: nothing lost since the backup set, requirement checks {0}' -f $R['checks']) }
 } else {
-  Step 'CONFIRM' 'Integrity check found DIFFERENCES - see integrity.txt'
+  Step 'CONFIRM' ('NOT CONFIRMED: integrity ok = {0}, requirement checks {1} - see integrity.txt and the checker output' -f $R['integrity_ok'], $R['checks'])
 }
 
 # ---------------------------------------------------------------- 7. follow-up
@@ -346,7 +395,7 @@ foreach ($k in $T.Keys) { $R['t_' + $k] = (Fmt ($T[$k]) 'yyyy-MM-dd HH:mm:ss') }
 $R['restore_duration'] = Mmss $T['restore_start'] $T['service_back']
 $R['total_recovery'] = Mmss $T['incident'] $T['confirmed']
 $R['within_limit'] = $within
-$R['result'] = $(if ($R['integrity_ok'] -and $within) { 'SUCCESS' } else { 'CHECK' })
+$R['result'] = $(if ($R['integrity_ok'] -and $checksOk -and $within) { 'SUCCESS' } else { 'CHECK' })
 Save-Summary
 
 Step 'SUMMARY' ('Incident started:     {0}' -f (Fmt ($T['incident']) 'HH:mm:ss'))
@@ -357,4 +406,20 @@ Step 'SUMMARY' ('Recovery confirmed:   {0}  (integrity + checks)' -f (Fmt ($T['c
 Step 'SUMMARY' ('Total recovery time:  {0}  (incident -> confirmed; limit {1} min: {2})' -f $R['total_recovery'], $TimeLimitMinutes, $(if ($within) { 'WITHIN LIMIT' } else { 'OVER LIMIT' }))
 Step 'SUMMARY' ('Result: {0}. Evidence folder: {1}' -f $R['result'], $EvRel)
 Write-Host ''
-Write-Host "Send me the folder $EvRel (right-click > Send to > Compressed (zipped) folder)."
+if ($Real) {
+  if ($R['result'] -eq 'SUCCESS') {
+    Write-Host '  ================================================================' -ForegroundColor Green
+    Write-Host '   SUCCESS: the clinic records are back and have been checked.' -ForegroundColor Green
+    Write-Host '   1. Tell the dentist.  2. Staff can use the system again.' -ForegroundColor Green
+    Write-Host '   3. Type in what was written on paper during the problem.' -ForegroundColor Green
+    Write-Host '  ================================================================' -ForegroundColor Green
+  } else {
+    Write-Host '  ================================================================' -ForegroundColor Red
+    Write-Host '   NOT FINISHED: do NOT run this again.' -ForegroundColor Red
+    Write-Host '   Take a photo of this screen and call Daniil. Stay on paper.' -ForegroundColor Red
+    Write-Host '  ================================================================' -ForegroundColor Red
+  }
+  Write-Host "  Record of everything that was done: $EvRel"
+} else {
+  Write-Host "Send me the folder $EvRel (right-click > Send to > Compressed (zipped) folder)."
+}

@@ -1,0 +1,45 @@
+2026-11-30 22:33:28  ================ DRILL A + B: RPO and RTO (R1, R2, R3) ================
+2026-11-30 22:33:28  Step 0  Nightly backup before the 'working day'  (docker compose run --rm backup nightly)
+2026-11-30 22:33:31          exit=0 set=sermsook_20261130_223328
+2026-11-30 22:33:31  Step 1  Backup scheduler running (WAL sync to off-site every 10 min)  (backup container)
+2026-11-30 22:33:31  Step 2  Front desk writes one time-stamped row every 30 s for 12 min  (docker compose --profile drill run --rm drill 12 30)
+2026-11-30 22:45:32          24 rows written; last: 2026-11-30 22:45:02
+2026-11-30 22:45:32          live database before the crash: appointments=476 payments=356 patients=250 audit_log=44
+2026-11-30 22:45:32  Step 3  CRASH at 2026-11-30 22:45:32: server killed, data volume destroyed; WAL archive (2nd disk) survives
+2026-11-30 22:45:32          (docker compose kill db; docker compose rm -f db; docker volume rm sermsook_pgdata)
+2026-11-30 22:45:33  Step 4  Restore A: latest local set + WAL archive  (docker compose --profile restore run --rm restore --from local)
+2026-11-30 22:45:33          restore.sh exit=0 (0.5 s)
+2026-11-30 22:45:33  Step 5  Start: PostgreSQL replays the WAL archive and opens  (docker compose up -d)
+2026-11-30 22:45:35          database usable at 22:45:35: restore + replay took 2.1 s; crash-to-usable 2.4 s
+2026-11-30 22:45:35          newest DRILL row recovered: 2026-11-30 22:43:02 (20 of 24 rows)
+2026-11-30 22:45:35          DATA LOSS (RPO measured) = crash 2026-11-30 22:45:32 - newest recovered row 2026-11-30 22:43:02 = 150 s
+2026-11-30 22:45:35          recovered database: appointments=472 payments=356 patients=250 audit_log=40
+2026-11-30 22:45:40  Step 6  Requirement check after restore A:  Checks passed: 80 / 80 (100%)
+        2026-11-30 22:45:34.020 +07 [9650] user= db= app= client= LOG:  consistent recovery state reached at 0/4000138
+        2026-11-30 22:45:34.112 +07 [9650] user= db= app= client= LOG:  restored log file "000000010000000000000006" from archive
+        2026-11-30 22:45:34.147 +07 [9650] user= db= app= client= LOG:  redo done at 0/600BE70 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.24 s
+        2026-11-30 22:45:34.226 +07 [9650] user= db= app= client= LOG:  restored log file "000000010000000000000006" from archive
+        2026-11-30 22:45:34.260 +07 [9650] user= db= app= client= LOG:  selected new timeline ID: 2
+        2026-11-30 22:45:34.290 +07 [9650] user= db= app= client= LOG:  archive recovery complete
+2026-11-30 22:45:40  Step 7  SITE LOSS (flood/fire): laptop, WAL disk and USB all lost; only the off-site folder survives
+2026-11-30 22:45:40          (new PC: docker compose --profile restore run --rm restore --from offsite)
+2026-11-30 22:45:42          restore.sh exit=0 (1.5 s)
+2026-11-30 22:45:44          newest DRILL row recovered from off-site: 2026-11-30 22:43:02 (20 rows); restore + replay 3.2 s
+2026-11-30 22:45:44          DATA LOSS (off-site RPO measured) = 150 s
+2026-11-30 22:45:44          recovered database: appointments=472 payments=356 patients=250 audit_log=40
+2026-11-30 22:45:50  Step 8  Requirement check after restore B:  Checks passed: 80 / 80 (100%)
+2026-11-30 22:45:50  ================ DRILL C: accidental delete, point-in-time recovery ================
+2026-11-30 22:45:53  Step 9  Nightly backup: exit=0 set=sermsook_20261130_224550
+2026-11-30 22:45:55          before the mistake: appointments=472 payments=356 patients=250 audit_log=60
+2026-11-30 22:45:55  Step 10 MISTAKE: the DBA account runs 'DELETE FROM clinic.payments' without WHERE: appointments=472 payments=0 patients=250 audit_log=416
+2026-11-30 22:45:58          front desk keeps working: 1 new booking after the mistake
+2026-11-30 22:45:58  Step 11 Time of the mistake from audit_log: 2026-11-30 22:45:55.357366
+2026-11-30 22:45:58          changes made after the mistake saved for re-entry: 1 row(s) -> changes_after_mistake.csv
+2026-11-30 22:46:01          WAL switched and archived (SELECT pg_switch_wal())
+2026-11-30 22:46:02  Step 12 restore.sh --target-time '2026-11-30 22:45:55.357366' --wipe: exit=0
+2026-11-30 22:46:04          restore + replay to the target: 2.4 s
+2026-11-30 22:46:04          after point-in-time recovery: appointments=472 payments=356 patients=250 audit_log=60
+2026-11-30 22:46:04          booking made after the mistake present? 0 (expected 0: re-enter it from the saved CSV)
+2026-11-30 22:46:09  Step 13 Requirement check after restore C:  Checks passed: 80 / 80 (100%)
+2026-11-30 22:46:12  Step 14 Fresh nightly backup of the recovered database: exit=0 set=sermsook_20261130_224609
+2026-11-30 22:46:12  ================ DRILLS FINISHED ================

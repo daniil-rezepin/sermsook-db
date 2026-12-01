@@ -1,0 +1,2 @@
+log_id,changed_at,db_user,table_name,action,new_row
+462,2026-11-30 22:45:58.467863+07,rec_ploy,clinic.appointments,INSERT,"{""dn"": 1002, ""status"": ""booked"", ""appt_id"": 498, ""purpose"": ""AFTER-MISTAKE booking"", ""staff_id"": 1, ""appt_time"": ""2026-12-03T22:45:58.464334+07:00"", ""is_synthetic"": true}"

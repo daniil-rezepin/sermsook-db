@@ -1,0 +1,128 @@
+ Container sermsook-checker-run-b95a0ee2ce4f Creating 
+ Container sermsook-checker-run-b95a0ee2ce4f Created 
+=====================================================================
+ Sermsook Dental Clinic - requirement check   2026-11-30 16:18 UTC
+ Target: db:5432/sermsook (TLS required)
+=====================================================================
+
+S0  Course scope: PostgreSQL 16, 4-8 tables, 200-2,000 synthetic rows, view + routine
+   [PASS] Server is PostgreSQL 16
+   [PASS] Database is UTF-8 with ICU locale th-TH
+   [PASS] Thai sorting is correct ('เกม' sorts before 'ขา')
+   [PASS] Time zone is Asia/Bangkok
+   [PASS] 8 tables (S1 plan), each with a primary key
+   [PASS] At least one view and one routine
+   [PASS] Data tables hold 200-2,000 rows in total
+   [PASS] Every data row is marked is_synthetic = true
+
+R1  RPO 15 min - part tested now: WAL archiving every 5 minutes to a second volume
+   [PASS] archive_mode is on and wal_level is replica
+   [PASS] A WAL file is archived at least every 5 minutes (archive_timeout <= 300 s)
+   [PASS] WAL files go to the separate wal_archive volume
+   [PASS] The archiver has 0 failures
+   [INFO] Base backups, WAL replay and the measured RPO: backup/backup.sh logs and the DR drill.
+
+R2  RTO 2 hours
+   [DEFERRED] Timed in the DR drill with backup/restore.sh (backups/logs/restore_*.log).
+
+R3  Restore is complete (100% of rows in 8 tables)
+   [DEFERRED] Proved by every nightly restore test (row count + SHA-256). Baseline now (rows, MD5):
+          clinic.staff             4  d08e21ad1e9fc60bb0afd8b2bb9af67a
+          clinic.patients          250  479eabe43d21bcb1dee618be6039cd0a
+          clinic.medical_history   244  ab3cf08d4a6439efbf577150c0dbda7f
+          clinic.procedures        30  d7ae61af68958e6ee0cda524b9aa2314
+          clinic.appointments      452  0c11898276b65e2e913b0123746dc792
+          clinic.treatments        373  cbe174f8114629399716747c0a8ecd54
+          clinic.payments          356  3126bf04e1752bd378e6012f22b399d8
+          audit.audit_log          0  -
+
+R4  Nightly backups, 30 days + 12 months, 3 copies
+   [DEFERRED] See backups/logs/nightly_*.log (3 locations listed).
+
+R5  Least privilege: 4 roles, permission matrix (32 actions)
+   [PASS] The 4 S1 roles exist and cannot log in
+   [PASS] dentist   read medical history
+   [PASS] dentist   update medical history
+   [PASS] dentist   read treatment notes
+   [PASS] dentist   add a treatment
+   [PASS] dentist   read patients
+   [PASS] dentist   read appointments
+   [PASS] dentist   read ID / passport numbers
+   [PASS] dentist   delete a patient
+   [PASS] dentist   delete a treatment
+   [PASS] dentist   read payments
+   [PASS] dentist   change the audit log
+   [PASS] frontdesk read medical history
+   [PASS] frontdesk read treatment notes
+   [PASS] frontdesk read X-ray file paths
+   [PASS] frontdesk read treatments to take payment
+   [PASS] frontdesk register a patient
+   [PASS] frontdesk update a patient's phone
+   [PASS] frontdesk book an appointment
+   [PASS] frontdesk change an appointment status
+   [PASS] frontdesk take a payment
+   [PASS] frontdesk delete an appointment
+   [PASS] frontdesk delete a payment
+   [PASS] frontdesk delete a patient
+   [PASS] report    read income (payments)
+   [PASS] report    count appointments
+   [PASS] report    read the monthly summary
+   [PASS] report    read patients
+   [PASS] report    read medical history
+   [PASS] report    read appointment purpose
+   [PASS] report    change a payment
+   [PASS] dba       delete a payment (only DBA may)
+   [PASS] dba       change the schema
+   [PASS] No role except dba_role holds DELETE on any clinic table
+
+R6  Protect data in transit, passwords, network range, 0 shared logins
+   [PASS] Passwords stored as SCRAM-SHA-256
+   [PASS] pg_hba.conf: /etc/postgresql/pg_hba.conf, no errors, no trust/md5/password/ident
+   [PASS] Network logins accepted only from localhost or private (clinic) ranges
+   [PASS] Only TLS (hostssl) rules accept; plain host rules reject
+   [PASS] TLS is on and this session is encrypted
+   [PASS] A connection without TLS is refused
+   [PASS] Superuser 'postgres' cannot log in over the network
+   [PASS] A wrong password is refused
+   [PASS] Every account password has 12+ characters
+   [PASS] The server refuses a weak password (passwordcheck)
+   [PASS] 0 shared logins: each clinic login belongs to exactly one staff member
+   [PASS] No login is a superuser except 'postgres'
+   [INFO] AES-256 backups and the wrong-key test: every nightly run (backup/backup.sh, step 9).
+
+R7  Audit trail: 100% of changes logged with old and new values; log cannot be changed
+   [PASS] Audit triggers on medical_history and treatments (and 4 more tables)
+   [PASS] 20 test changes by 3 logins: 20 of 20 in audit_log with who, when, old and new values
+   [PASS] The 10 edits were reverted (old value of edit = new value of revert)
+   [PASS] A staff role cannot UPDATE the log
+   [PASS] Entries younger than 1 year cannot be deleted, even by the DBA
+   [PASS] The auditor account cannot read the stored (health) values
+   [PASS] Server log: connections, disconnections and DDL; files kept ~31 days
+
+R8  Retention: staff cannot delete; records over 5 years listed for manual review
+   [PASS] Staff roles hold 0 DELETE privileges
+   [PASS] Review list shows only records with no visit for 5+ years
+   [PASS] Those old records are still in the database (nothing deleted automatically)
+
+R9  Thai and foreign patients: names in any script, Thai ID or passport, search
+   [PASS] id_type + id_number columns; no national_id column; ID is optional
+   [PASS] At least 20% of synthetic patients are foreigners with passports
+   [PASS] 0 synthetic Thai IDs have a valid check digit (none can be real)
+   [PASS] All synthetic phone numbers are in the 099-000-xxxx range
+   [PASS] Test: Thai-only name + Thai ID is saved and found by name and ID
+   [PASS] Test: English-only name + passport is saved and found by name and passport
+   [PASS] Test: mixed Thai/Latin name without any ID is saved and found
+   [PASS] Existing patient found by DN and by phone number
+   [PASS] Search by name answers in under 1 second (33 ms incl. login)
+
+R10  Offline appointment list - part tested now: the 7-day list view
+   [PASS] View has exactly: time, DN, name, phone, purpose
+   [PASS] Front desk can read it; it holds only the next 7 days
+   [PASS] Report role cannot read the list (it has names and phones)
+   [INFO] Printable list: written every evening by the backup job to offline/next_7_days.html.
+
+=====================================================================
+ Checks passed: 80 / 80 (100%)
+ Requirement groups fully passed: 8 / 8   (S0:PASS R1:PASS R5:PASS R6:PASS R7:PASS R8:PASS R9:PASS R10:PASS)
+ Not tested by this script (see backup logs and drill): R2, R3, R4
+=====================================================================

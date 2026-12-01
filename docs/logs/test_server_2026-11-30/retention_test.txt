@@ -1,0 +1,4 @@
+Retention self-test: 400 nightly sets (one per day), today = 2026-11-30
+  keep daily  : 30   (newest 20261130, oldest 20261101)
+  keep monthly: 11   (20251201 20260101 20260201 20260301 20260401 20260501 20260601 20260701 20260801 20260901 20261001 )
+  delete      : 359

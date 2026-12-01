@@ -1,0 +1,37 @@
+2026-11-30 23:18:20  START     Disaster-recovery drill on ASUSTUFGAMING15. Scenario: disk. Runbook A (same PC, data volume lost). Time limit 60 min.
+2026-11-30 23:18:20  PREPARE   Before the incident: database in service, backup taken, baseline of all 8 tables recorded
+2026-11-30 23:18:21  COMMAND   docker compose up -d   -> exit 0, 0,9 s
+2026-11-30 23:18:26  COMMAND   docker compose run --rm -T backup nightly   -> exit 0, 5,1 s
+2026-11-30 23:18:26  INFO      WAL file 000000010000000000000008 is in the archive
+2026-11-30 23:18:27  COMMAND   docker compose run --rm -T backup manifest /backups/drill/20261130_231818_disk_before.txt   -> exit 0, 0,8 s
+2026-11-30 23:18:27  PREPARE   Baseline saved: backups/drill/20261130_231818_disk_before.txt
+2026-11-30 23:18:27  INCIDENT  DISASTER: disk failure - the database container and its data volume are destroyed. The WAL archive (2nd disk) survives.
+2026-11-30 23:18:28  COMMAND   docker compose kill db   -> exit 0, 0,4 s
+2026-11-30 23:18:28  COMMAND   docker compose rm -f db   -> exit 0, 0,2 s
+2026-11-30 23:18:28  COMMAND   docker volume rm sermsook_pgdata   -> exit 0, 0,1 s
+2026-11-30 23:18:31  DETECT    Staff cannot open patient records. Health check: sermsook-db = container not found; database answers: no -> incident confirmed
+2026-11-30 23:18:31  NOTIFY    Front desk switches to paper mode: appointment cards + printed 7-day list (offline\next_7_days.html)
+2026-11-30 23:18:31  NOTIFY    Dentist-owner (decision owner) informed and restore approved (role-played in the drill)
+2026-11-30 23:18:31  NOTIFY    DBA (Daniil Rezepin) starts runbook A (same PC, data volume lost)
+2026-11-30 23:18:31  RESTORE   Restore started (runbook A (same PC, data volume lost))
+2026-11-30 23:18:34  COMMAND   docker compose stop backup   -> exit 0, 3,4 s
+2026-11-30 23:18:35  COMMAND   docker compose rm -sf db   -> exit 0, 0,2 s
+2026-11-30 23:18:36  COMMAND   docker compose --profile restore run --rm -T restore --from local   -> exit 0, 1,3 s
+2026-11-30 23:18:37  COMMAND   docker compose up -d   -> exit 0, 1,2 s
+2026-11-30 23:18:39  RESTORE   Restore completed: WAL replayed, database open again (0 min 08 s after the restore started)
+2026-11-30 23:18:40  RESTORE   One-time recovery settings removed from postgresql.auto.conf
+2026-11-30 23:18:41  COMMAND   docker compose run --rm -T backup manifest /backups/drill/20261130_231818_disk_after.txt   -> exit 0, 0,7 s
+2026-11-30 23:18:42  COMMAND   docker compose run --rm -T -e LABEL_A=Before -e LABEL_B=Restored backup compare /backups/drill/20261130_231818_disk_before.txt /backups/drill/20261130_231818_disk_after.txt   -> exit 0, 0,9 s
+2026-11-30 23:18:43  COMMAND   docker compose run --rm -T -e LABEL_A=Backup_set -e LABEL_B=Restored backup compare /backups/logs/manifest_sermsook_20261130_231821.txt /backups/drill/20261130_231818_disk_after.txt   -> exit 0, 0,9 s
+2026-11-30 23:18:47  COMMAND   docker compose --profile check run --rm -T checker   -> exit 0, 4,3 s
+2026-11-30 23:18:47  CONFIRM   Recovery confirmed: 8 of 8 tables identical (exact row counts + SHA-256), requirement checks 80 / 80
+2026-11-30 23:18:52  COMMAND   docker compose run --rm -T backup nightly   -> exit 0, 4,7 s
+2026-11-30 23:18:52  FOLLOWUP  New backup set taken of the recovered database
+2026-11-30 23:18:52  FOLLOWUP  Front desk back on the system; paper entries from the outage typed in
+2026-11-30 23:18:52  SUMMARY   Incident started:     23:18:27
+2026-11-30 23:18:52  SUMMARY   Detected:             23:18:31
+2026-11-30 23:18:52  SUMMARY   Restore started:      23:18:31
+2026-11-30 23:18:52  SUMMARY   Restore completed:    23:18:39  (database open, 0 min 08 s)
+2026-11-30 23:18:52  SUMMARY   Recovery confirmed:   23:18:47  (integrity + checks)
+2026-11-30 23:18:52  SUMMARY   Total recovery time:  0 min 20 s  (incident -> confirmed; limit 60 min: WITHIN LIMIT)
+2026-11-30 23:18:52  SUMMARY   Result: SUCCESS. Evidence folder: drill_evidence\20261130_231818_disk

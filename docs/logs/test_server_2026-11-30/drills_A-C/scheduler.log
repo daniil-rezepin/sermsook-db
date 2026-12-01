@@ -1,0 +1,3 @@
+2026-11-30 22:33:31  Scheduler started: nightly at 23:59, WAL sync every 10 min, catch-up if the last good backup is over 26 h old
+2026-11-30 22:33:31  wal-sync: 2 new WAL file(s) encrypted to /tmp/bk/offsite/wal (6 stored); newest: 000000010000000000000004.gz.enc
+2026-11-30 22:43:32  wal-sync: 2 new WAL file(s) encrypted to /tmp/bk/offsite/wal (8 stored); newest: 000000010000000000000006.gz.enc

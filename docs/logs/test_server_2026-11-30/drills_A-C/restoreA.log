@@ -1,0 +1,18 @@
+=====================================================================================
+ Sermsook Dental Clinic - DISASTER RECOVERY RESTORE
+ Started: 2026-11-30 22:45:33   from: local (/tmp/bk/backups/local)   set: latest   target: latest change in the WAL archive
+=====================================================================================
+2026-11-30 22:45:33  [ OK ] Using set sermsook_20261130_223328
+sermsook_20261130_223328.tar.enc: OK
+2026-11-30 22:45:33  [ OK ] Encrypted file passes its SHA-256 check
+2026-11-30 22:45:33  [ OK ] Decrypted; SHA256 checksum match for all 8 files
+2026-11-30 22:45:33  [ OK ] Base backup unpacked into /tmp/pgtest/data (47M, 0.3 s)
+2026-11-30 22:45:33  [ OK ] Recovery settings written: restore_command = 'gunzip -c /var/lib/postgresql/wal_archive/%f.gz > %p' recovery_target_action = 'promote' 
+=====================================================================================
+ RESTORE PREPARED in 0.5 s.  Next:
+   docker compose up -d                                   (PostgreSQL replays the WAL, then opens)
+   docker compose logs db --tail 30                       (look for: 'database system is ready')
+   docker compose --profile check run --rm checker        (expect 80 / 80)
+   docker compose run --rm backup nightly                 (fresh backup of the recovered database)
+ Log: /tmp/bk/backups/logs/restore_20261130_224533.log
+=====================================================================================

@@ -1,0 +1,6 @@
+ Container sermsook-backup Running 
+ Container sermsook-db Running 
+ Container sermsook-prepare-1 Starting 
+ Container sermsook-prepare-1 Started 
+ Container sermsook-prepare-1 Waiting 
+ Container sermsook-prepare-1 Exited 

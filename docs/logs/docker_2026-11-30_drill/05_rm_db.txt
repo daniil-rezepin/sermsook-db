@@ -1,0 +1,3 @@
+Going to remove sermsook-db
+ Container sermsook-db Removing 
+ Container sermsook-db Removed 

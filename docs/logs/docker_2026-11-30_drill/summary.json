@@ -1,0 +1,21 @@
+{
+    "scenario":  "disk",
+    "injected_by_script":  true,
+    "time_limit_min":  60,
+    "evidence":  "drill_evidence\\20261130_231818_disk",
+    "host":  "ASUSTUFGAMING15",
+    "backup_set":  "sermsook_20261130_231821",
+    "integrity_ok":  true,
+    "checks":  "80 / 80",
+    "t_incident":  "2026-11-30 23:18:27",
+    "t_detected":  "2026-11-30 23:18:31",
+    "t_notified":  "2026-11-30 23:18:31",
+    "t_restore_start":  "2026-11-30 23:18:31",
+    "t_service_back":  "2026-11-30 23:18:39",
+    "t_confirmed":  "2026-11-30 23:18:47",
+    "t_done":  "2026-11-30 23:18:52",
+    "restore_duration":  "0 min 08 s",
+    "total_recovery":  "0 min 20 s",
+    "within_limit":  true,
+    "result":  "SUCCESS"
+}

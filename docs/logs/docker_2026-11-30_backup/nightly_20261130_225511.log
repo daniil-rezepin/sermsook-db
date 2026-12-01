@@ -1,0 +1,94 @@
+=====================================================================================
+ Sermsook Dental Clinic - nightly backup and restore verification
+ Set:        sermsook_20261130_225511
+ Started:    2026-11-30 22:55:11 (Asia/Bangkok)
+ Runs on:    d4354ad07da2   in a Docker container: yes
+ Source:     backup_agent@db:5432/sermsook (TLS)
+ Locations:  local=/backups/local  usb=/usb  offsite=/offsite
+ Retention:  daily 30 days + monthly 12 months; WAL archive 7 days
+ Tools:      pg_dump (PostgreSQL) 16.15 (Debian 16.15-1.pgdg13+2), OpenSSL 3.5.7
+=====================================================================================
+2026-11-30 22:55:11  STEP 1  Preflight
+2026-11-30 22:55:11  [WARN] New encryption key created: /secrets/backup.key
+2026-11-30 22:55:11  [WARN] COPY IT NOW to the sealed envelope and the password manager (DR plan, section 6).
+2026-11-30 22:55:11  [WARN] Without this key no backup can ever be opened.
+2026-11-30 22:55:11  [ OK ] Connected with TLS: PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2) | ssl=true | archive_mode=on
+2026-11-30 22:55:11  STEP 2  Offline appointment list for the next 7 days (R10)
+2026-11-30 22:55:11  [ OK ] Printable list written: /offline/next_7_days.html (24 appointments, 0.0 s)
+2026-11-30 22:55:11  STEP 3  Logical backup (pg_dump) and table manifest from ONE snapshot
+2026-11-30 22:55:11  [ OK ] Snapshot exported: 00000003-00000006-1 (REPEATABLE READ, read-only)
+2026-11-30 22:55:11  [ OK ] Manifest: row count + SHA-256 of 8 tables (1709 rows, 0.0 s)
+2026-11-30 22:55:11  [ OK ] pg_dump -Fc finished: sermsook.dump, 84K, 0.1 s
+2026-11-30 22:55:11  [ OK ] Roles saved without passwords: roles.sql (15 roles)
+2026-11-30 22:55:11  STEP 4  Physical base backup (pg_basebackup) for point-in-time recovery (R1)
+2026-11-30 22:55:12  [ OK ] Base backup finished: base.tar.gz 4.2M + pg_wal.tar.gz 20K, 0.6 s
+2026-11-30 22:55:12  [ OK ] Server configuration copied into the set
+2026-11-30 22:55:12  STEP 5  SHA-256 checksums of every file in the set
+          a6ecb5594d048150f4ab8c0f567bc33757a71baf98e71df58de07eac891e0d0d  ./base/backup_manifest
+          87d5d65fd1900b0053c89545adf5573a5049e49db136ddef37c7e91bcc4dd755  ./base/base.tar.gz
+          d646fe0edeae483b55de5d8da2ddb2a138102d3deb8dbbf51cbbab8663af4f40  ./base/pg_wal.tar.gz
+          1ef7611b78803541c3e0dc2f598729098f5173db2637657b75ccf5c84923d29f  ./config/pg_hba.conf
+          88267242db5dc9406feca26e8c51ea8674868c8298fc68ddd77037958d61ef92  ./config/postgresql.conf
+          9cb391f630f69823e406f607294a49743bea87a84fb5f477a0d10c20cd32f0ff  ./manifest.txt
+          9a26a31b12b72869b9ea172adbe496c76f08c28a5731616944a48c50079911ed  ./roles.sql
+          863ee4ea4fd977cc962e62757597ef7a2b42365adff0eff2b43c89e1d08e9fc4  ./sermsook.dump
+2026-11-30 22:55:12  [ OK ] SHA256SUMS written and checked (8 files)
+2026-11-30 22:55:12  STEP 6  Encrypt the set (AES-256-CBC, PBKDF2 200,000 rounds) (R6)
+2026-11-30 22:55:12  [ OK ] Encrypted: sermsook_20261130_225511.tar.enc (4.5M), SHA-256 0a8a3a928f65bc66...
+2026-11-30 22:55:12  [ OK ] File starts with the OpenSSL 'Salted__' header: no plain data visible
+2026-11-30 22:55:12  STEP 7  Copy 1 of 3: local backup folder
+2026-11-30 22:55:12  [ OK ] local:   /backups/local/sermsook_20261130_225511.tar.enc  sha256sum -c: OK
+2026-11-30 22:55:12  STEP 8  Restore test: decrypt the stored local copy and restore it into a separate scratch server
+2026-11-30 22:55:12  [ OK ] Decrypted copy is identical to the original (SHA-256 of the tar matches)
+          ./base/backup_manifest: OK
+          ./base/base.tar.gz: OK
+          ./base/pg_wal.tar.gz: OK
+          ./config/pg_hba.conf: OK
+          ./config/postgresql.conf: OK
+          ./manifest.txt: OK
+          ./roles.sql: OK
+          ./sermsook.dump: OK
+2026-11-30 22:55:12  [ OK ] SHA256 checksum match: all 8 files ✓
+2026-11-30 22:55:13  [ OK ] Scratch server started (empty PostgreSQL 16.15, socket only, port 5499)
+2026-11-30 22:55:13  [ OK ] Scratch database sermsook_restore_test created (UTF-8, ICU th-TH)
+2026-11-30 22:55:13  [ OK ] Roles restored from roles.sql (15 roles; passwords are not in backups)
+2026-11-30 22:55:14  [ OK ] pg_restore into sermsook_restore_test completed with 0 errors in 1.3 s (from empty server to restored data)
+
+    Table                     Source rows  Restored rows   Rows   SHA-256  Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------------
+    clinic.staff                        4              4   ✓    match    445c7bb7a69a2acc
+    clinic.patients                   250            250   ✓    match    3dc3c14522463879
+    clinic.medical_history            244            244   ✓    match    c51ffe1587f4205c
+    clinic.procedures                  30             30   ✓    match    01b75bb491488039
+    clinic.appointments               452            452   ✓    match    b96497d084a6d1b9
+    clinic.treatments                 373            373   ✓    match    82897aadc5d20ab3
+    clinic.payments                   356            356   ✓    match    57e167e89a312b09
+    audit.audit_log                     0              0   ✓    match    e3b0c44298fc1c14
+    TOTAL (8 tables)                 1709           1709
+
+2026-11-30 22:55:14  [ OK ] Exact row-count verification: 8 of 8 tables match (1709 rows → 1709 rows) ✓
+2026-11-30 22:55:14  [ OK ] Table content SHA-256: 8 of 8 tables identical ✓
+2026-11-30 22:55:14  [ OK ] Restored database also has its audit triggers (6) and roles; scratch server removed after the test
+2026-11-30 22:55:14  STEP 9  Try to open the backup with a wrong key (must fail) (R6)
+2026-11-30 22:55:14  [ OK ] Wrong key: decryption refused ('bad decrypt') ✓
+2026-11-30 22:55:14  STEP 10 Copies 2 and 3: USB disk and off-site folder (every local set missing there is copied)
+2026-11-30 22:55:14  [ OK ] usb:     /usb/sermsook_20261130_225511.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 22:55:15  [ OK ] offsite: /offsite/sermsook_20261130_225511.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 22:55:15  STEP 11 Retention: daily 30 days, monthly 12 months (R4)
+2026-11-30 22:55:15  [ OK ] Retention on local: 1 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 22:55:15  [ OK ] Retention on usb: 1 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 22:55:15  [ OK ] Retention on offsite: 1 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 22:55:15  [ OK ] WAL archive: 4 files (2.6M), 0 older than 7 days removed
+2026-11-30 22:55:15  STEP 12 Listing of all three locations (R4)
+          [local] /backups/local
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+          [usb] /usb
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+          [offsite] /offsite
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+=====================================================================================
+ RESULT: SUCCESS with 3 warning(s)   set sermsook_20261130_225511
+ Backup completed ✓   Restore completed ✓   SHA256 checksum match ✓   Row counts match exactly ✓
+ Restore test time 1.3 s   Total run time 3.9 s
+ Log: /backups/logs/nightly_20261130_225511.log
+=====================================================================================

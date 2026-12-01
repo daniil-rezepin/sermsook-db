@@ -1,0 +1,484 @@
+[2026-11-30 23:18:20] > docker compose up -d
+ Container sermsook-backup Running 
+ Container sermsook-db Running 
+ Container sermsook-prepare-1 Starting 
+ Container sermsook-prepare-1 Started 
+ Container sermsook-prepare-1 Waiting 
+ Container sermsook-prepare-1 Exited
+[2026-11-30 23:18:21]   exit code 0, 0,9 s
+
+[2026-11-30 23:18:21] > docker compose run --rm -T backup nightly
+ Container sermsook-backup-run-d63fee28f4d1 Creating 
+ Container sermsook-backup-run-d63fee28f4d1 Created 
+=====================================================================================
+ Sermsook Dental Clinic - nightly backup and restore verification
+ Set:        sermsook_20261130_231821
+ Started:    2026-11-30 23:18:21 (Asia/Bangkok)
+ Runs on:    469520553d89   in a Docker container: yes
+ Source:     backup_agent@db:5432/sermsook (TLS)
+ Locations:  local=/backups/local  usb=/usb  offsite=/offsite
+ Retention:  daily 30 days + monthly 12 months; WAL archive 7 days
+ Tools:      pg_dump (PostgreSQL) 16.15 (Debian 16.15-1.pgdg13+2), OpenSSL 3.5.7
+=====================================================================================
+2026-11-30 23:18:21  STEP 1  Preflight
+2026-11-30 23:18:22  [ OK ] Connected with TLS: PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2) | ssl=true | archive_mode=on
+2026-11-30 23:18:22  STEP 2  Offline appointment list for the next 7 days (R10)
+2026-11-30 23:18:22  [ OK ] Printable list written: /offline/next_7_days.html (24 appointments, 0.1 s)
+2026-11-30 23:18:22  STEP 3  Logical backup (pg_dump) and table manifest from ONE snapshot
+2026-11-30 23:18:22  [ OK ] Snapshot exported: 00000003-000000E8-1 (REPEATABLE READ, read-only)
+2026-11-30 23:18:22  [ OK ] Manifest: row count + SHA-256 of 8 tables (1709 rows, 0.0 s)
+2026-11-30 23:18:22  [ OK ] pg_dump -Fc finished: sermsook.dump, 84K, 0.1 s
+2026-11-30 23:18:22  [ OK ] Roles saved without passwords: roles.sql (15 roles)
+2026-11-30 23:18:22  STEP 4  Physical base backup (pg_basebackup) for point-in-time recovery (R1)
+2026-11-30 23:18:22  [ OK ] Base backup finished: base.tar.gz 4.2M + pg_wal.tar.gz 20K, 0.5 s
+2026-11-30 23:18:22  [ OK ] Server configuration copied into the set
+2026-11-30 23:18:22  STEP 5  SHA-256 checksums of every file in the set
+          9b2b5357e56b5641faf73df2042df5ad7926180047945dab6460855f4a3012b9  ./base/backup_manifest
+          7dc27cb910270947b1ba8380e0043d14f7e3bae79e0ae3f450b7a6f948ce88b6  ./base/base.tar.gz
+          b0cfd32f323741b2adc4a8a6b715ad122044ba233cbb006b7797f7d820355689  ./base/pg_wal.tar.gz
+          1ef7611b78803541c3e0dc2f598729098f5173db2637657b75ccf5c84923d29f  ./config/pg_hba.conf
+          88267242db5dc9406feca26e8c51ea8674868c8298fc68ddd77037958d61ef92  ./config/postgresql.conf
+          9e57035c731a45aa53324c3557f79da5578c9cf1687f3e278f46895c12804bc0  ./manifest.txt
+          98bddd356eab1115745e1544d5f9c5bdab2438295a3b69c305f8fea81ddbfb9c  ./roles.sql
+          8fa5dea1cc173906f66d211c9c69eaf1e72e078e65a10723889013ca55b0cd9d  ./sermsook.dump
+2026-11-30 23:18:22  [ OK ] SHA256SUMS written and checked (8 files)
+2026-11-30 23:18:22  STEP 6  Encrypt the set (AES-256-CBC, PBKDF2 200,000 rounds) (R6)
+2026-11-30 23:18:22  [ OK ] Encrypted: sermsook_20261130_231821.tar.enc (4.6M), SHA-256 bc2780b54d1e0d4e...
+2026-11-30 23:18:22  [ OK ] File starts with the OpenSSL 'Salted__' header: no plain data visible
+2026-11-30 23:18:22  STEP 7  Copy 1 of 3: local backup folder
+2026-11-30 23:18:23  [ OK ] local:   /backups/local/sermsook_20261130_231821.tar.enc  sha256sum -c: OK
+2026-11-30 23:18:23  STEP 8  Restore test: decrypt the stored local copy and restore it into a separate scratch server
+2026-11-30 23:18:23  [ OK ] Decrypted copy is identical to the original (SHA-256 of the tar matches)
+          ./base/backup_manifest: OK
+          ./base/base.tar.gz: OK
+          ./base/pg_wal.tar.gz: OK
+          ./config/pg_hba.conf: OK
+          ./config/postgresql.conf: OK
+          ./manifest.txt: OK
+          ./roles.sql: OK
+          ./sermsook.dump: OK
+2026-11-30 23:18:23  [ OK ] SHA256 checksum match: all 8 files ✓
+2026-11-30 23:18:24  [ OK ] Scratch server started (empty PostgreSQL 16.15, socket only, port 5499)
+2026-11-30 23:18:24  [ OK ] Scratch database sermsook_restore_test created (UTF-8, ICU th-TH)
+2026-11-30 23:18:25  [ OK ] Roles restored from roles.sql (15 roles; passwords are not in backups)
+2026-11-30 23:18:25  [ OK ] pg_restore into sermsook_restore_test completed with 0 errors in 1.9 s (from empty server to restored data)
+
+    Table                       Source rows  Restored rows   Rows   SHA-256  Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------------
+    clinic.staff                          4              4   ✓    match    445c7bb7a69a2acc
+    clinic.patients                     250            250   ✓    match    3dc3c14522463879
+    clinic.medical_history              244            244   ✓    match    c51ffe1587f4205c
+    clinic.procedures                    30             30   ✓    match    01b75bb491488039
+    clinic.appointments                 452            452   ✓    match    b96497d084a6d1b9
+    clinic.treatments                   373            373   ✓    match    82897aadc5d20ab3
+    clinic.payments                     356            356   ✓    match    57e167e89a312b09
+    audit.audit_log                       0              0   ✓    match    e3b0c44298fc1c14
+    TOTAL (8 tables)                   1709           1709
+
+2026-11-30 23:18:25  [ OK ] Exact row-count verification: 8 of 8 tables match (1709 rows → 1709 rows) ✓
+2026-11-30 23:18:25  [ OK ] Table content SHA-256: 8 of 8 tables identical ✓
+2026-11-30 23:18:25  [ OK ] Restored database also has its audit triggers (6) and roles; scratch server removed after the test
+2026-11-30 23:18:25  STEP 9  Try to open the backup with a wrong key (must fail) (R6)
+2026-11-30 23:18:25  [ OK ] Wrong key: decryption refused ('bad decrypt') ✓
+2026-11-30 23:18:25  STEP 10 Copies 2 and 3: USB disk and off-site folder (every local set missing there is copied)
+2026-11-30 23:18:26  [ OK ] usb:     /usb/sermsook_20261130_231821.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 23:18:26  [ OK ] offsite: /offsite/sermsook_20261130_231821.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 23:18:26  STEP 11 Retention: daily 30 days, monthly 12 months (R4)
+2026-11-30 23:18:26  [ OK ] Retention on local: 2 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:26  [ OK ] Retention on usb: 2 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:26  [ OK ] Retention on offsite: 2 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:26  [ OK ] WAL archive: 9 files (2.9M), 0 older than 7 days removed
+2026-11-30 23:18:26  STEP 12 Listing of all three locations (R4)
+          [local] /backups/local
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+          [usb] /usb
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+          [offsite] /offsite
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+=====================================================================================
+ RESULT: SUCCESS   set sermsook_20261130_231821
+ Backup completed ✓   Restore completed ✓   SHA256 checksum match ✓   Row counts match exactly ✓
+ Restore test time 2.0 s   Total run time 4.3 s
+ Log: /backups/logs/nightly_20261130_231821.log
+=====================================================================================
+[2026-11-30 23:18:26]   exit code 0, 5,1 s
+
+[2026-11-30 23:18:26] > docker compose run --rm -T backup manifest /backups/drill/20261130_231818_disk_before.txt
+ Container sermsook-backup-run-d15bceaf0c86 Creating 
+ Container sermsook-backup-run-d15bceaf0c86 Created 
+Manifest of the live database, 2026-11-30 23:18:27: /backups/drill/20261130_231818_disk_before.txt
+    clinic.staff                    4 rows   SHA-256 445c7bb7a69a2accdc79405e1c0f56228791c38a98216466afbd94a997310e21
+    clinic.patients               250 rows   SHA-256 3dc3c14522463879d95bd2d854cd3e7a2d9b0bfdcc3ed3503e3ef8768c4ec2c9
+    clinic.medical_history        244 rows   SHA-256 c51ffe1587f4205c46973d1ee04b68677f39a27d67a10af2ff92d2eaec702245
+    clinic.procedures              30 rows   SHA-256 01b75bb491488039d93314584faccd9beff03a26f4f41f6b3946e7a3dced1314
+    clinic.appointments           452 rows   SHA-256 b96497d084a6d1b96fda8edbdf45c4dc37a114bfbb9fffa2ae93ca0a1d198d56
+    clinic.treatments             373 rows   SHA-256 82897aadc5d20ab33844ba8918a0472aa3f6de6034f127412ffb7ff79a354702
+    clinic.payments               356 rows   SHA-256 57e167e89a312b0941b2dd8948bb0c238292661fbfb8f3f5d8d8437a9fafe80e
+    audit.audit_log                 0 rows   SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    TOTAL                    1709 rows in 8 tables
+[2026-11-30 23:18:27]   exit code 0, 0,8 s
+
+[2026-11-30 23:18:27] > docker compose kill db
+ Container sermsook-db Killing 
+ Container sermsook-db Killed
+[2026-11-30 23:18:28]   exit code 0, 0,4 s
+
+[2026-11-30 23:18:28] > docker compose rm -f db
+Going to remove sermsook-db
+ Container sermsook-db Removing 
+ Container sermsook-db Removed
+[2026-11-30 23:18:28]   exit code 0, 0,2 s
+
+[2026-11-30 23:18:28] > docker volume rm sermsook_pgdata
+sermsook_pgdata
+[2026-11-30 23:18:28]   exit code 0, 0,1 s
+
+[2026-11-30 23:18:31] > docker compose stop backup
+ Container sermsook-backup Stopping 
+ Container sermsook-backup Stopped
+[2026-11-30 23:18:34]   exit code 0, 3,4 s
+
+[2026-11-30 23:18:34] > docker compose rm -sf db
+No stopped containers
+[2026-11-30 23:18:35]   exit code 0, 0,2 s
+
+[2026-11-30 23:18:35] > docker compose --profile restore run --rm -T restore --from local
+ Volume sermsook_pgdata Creating 
+ Volume sermsook_pgdata Creating 
+ Volume sermsook_pgdata Created 
+ Volume sermsook_pgdata Created 
+ Container sermsook-restore-run-9f3fe2940fc6 Creating 
+ Container sermsook-restore-run-9f3fe2940fc6 Created 
+=====================================================================================
+ Sermsook Dental Clinic - DISASTER RECOVERY RESTORE
+ Started: 2026-11-30 23:18:35   from: local (/backups/local)   set: latest   target: latest change in the WAL archive
+=====================================================================================
+2026-11-30 23:18:35  [ OK ] Using set sermsook_20261130_231821
+sermsook_20261130_231821.tar.enc: OK
+2026-11-30 23:18:35  [ OK ] Encrypted file passes its SHA-256 check
+2026-11-30 23:18:35  [ OK ] Decrypted; SHA256 checksum match for all 8 files
+2026-11-30 23:18:35  [ OK ] Backup manifest (rows + SHA-256 per table) saved: logs/manifest_sermsook_20261130_231821.txt
+2026-11-30 23:18:36  [ OK ] Base backup unpacked into /var/lib/postgresql/data (47M, 0.2 s)
+2026-11-30 23:18:36  [ OK ] Recovery settings written: restore_command = 'gunzip -c /var/lib/postgresql/wal_archive/%f.gz > %p' recovery_target_action = 'promote' 
+=====================================================================================
+ RESTORE PREPARED in 0.5 s.  Next:
+   docker compose up -d                                   (PostgreSQL replays the WAL, then opens)
+   docker compose logs db --tail 30                       (look for: 'database system is ready')
+   docker compose --profile check run --rm checker        (expect 80 / 80)
+   docker compose run --rm backup nightly                 (fresh backup of the recovered database)
+ Log: /backups/logs/restore_20261130_231835.log
+=====================================================================================
+[2026-11-30 23:18:36]   exit code 0, 1,3 s
+
+[2026-11-30 23:18:36] > docker compose up -d
+ Container sermsook-db Creating 
+ Container sermsook-db Created 
+ Container sermsook-prepare-1 Starting 
+ Container sermsook-backup Starting 
+ Container sermsook-prepare-1 Started 
+ Container sermsook-prepare-1 Waiting 
+ Container sermsook-backup Started 
+ Container sermsook-prepare-1 Exited 
+ Container sermsook-db Starting 
+ Container sermsook-db Started
+[2026-11-30 23:18:37]   exit code 0, 1,2 s
+
+[2026-11-30 23:18:40] > docker compose run --rm -T backup manifest /backups/drill/20261130_231818_disk_after.txt
+ Container sermsook-backup-run-b73ba0293c5f Creating 
+ Container sermsook-backup-run-b73ba0293c5f Created 
+Manifest of the live database, 2026-11-30 23:18:41: /backups/drill/20261130_231818_disk_after.txt
+    clinic.staff                    4 rows   SHA-256 445c7bb7a69a2accdc79405e1c0f56228791c38a98216466afbd94a997310e21
+    clinic.patients               250 rows   SHA-256 3dc3c14522463879d95bd2d854cd3e7a2d9b0bfdcc3ed3503e3ef8768c4ec2c9
+    clinic.medical_history        244 rows   SHA-256 c51ffe1587f4205c46973d1ee04b68677f39a27d67a10af2ff92d2eaec702245
+    clinic.procedures              30 rows   SHA-256 01b75bb491488039d93314584faccd9beff03a26f4f41f6b3946e7a3dced1314
+    clinic.appointments           452 rows   SHA-256 b96497d084a6d1b96fda8edbdf45c4dc37a114bfbb9fffa2ae93ca0a1d198d56
+    clinic.treatments             373 rows   SHA-256 82897aadc5d20ab33844ba8918a0472aa3f6de6034f127412ffb7ff79a354702
+    clinic.payments               356 rows   SHA-256 57e167e89a312b0941b2dd8948bb0c238292661fbfb8f3f5d8d8437a9fafe80e
+    audit.audit_log                 0 rows   SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    TOTAL                    1709 rows in 8 tables
+[2026-11-30 23:18:41]   exit code 0, 0,7 s
+
+[2026-11-30 23:18:41] > docker compose run --rm -T -e LABEL_A=Before -e LABEL_B=Restored backup compare /backups/drill/20261130_231818_disk_before.txt /backups/drill/20261130_231818_disk_after.txt
+ Container sermsook-backup-run-cb9bd0bdcf41 Creating 
+ Container sermsook-backup-run-cb9bd0bdcf41 Created 
+Integrity check, 2026-11-30 23:18:41
+  A (before): /backups/drill/20261130_231818_disk_before.txt
+  B (after):  /backups/drill/20261130_231818_disk_after.txt
+
+    Table                            Before       Restored   Rows   SHA-256  Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------------
+    clinic.staff                          4              4   ✓    match    445c7bb7a69a2acc
+    clinic.patients                     250            250   ✓    match    3dc3c14522463879
+    clinic.medical_history              244            244   ✓    match    c51ffe1587f4205c
+    clinic.procedures                    30             30   ✓    match    01b75bb491488039
+    clinic.appointments                 452            452   ✓    match    b96497d084a6d1b9
+    clinic.treatments                   373            373   ✓    match    82897aadc5d20ab3
+    clinic.payments                     356            356   ✓    match    57e167e89a312b09
+    audit.audit_log                       0              0   ✓    match    e3b0c44298fc1c14
+    TOTAL (8 tables)                   1709           1709
+
+  Exact row counts: 8 of 8 tables match (1709 rows -> 1709 rows) ✓
+  Table content SHA-256: 8 of 8 tables identical ✓
+  RESULT: 100% of the data recovered ✓
+[2026-11-30 23:18:42]   exit code 0, 0,9 s
+
+[2026-11-30 23:18:42] > docker compose run --rm -T -e LABEL_A=Backup_set -e LABEL_B=Restored backup compare /backups/logs/manifest_sermsook_20261130_231821.txt /backups/drill/20261130_231818_disk_after.txt
+ Container sermsook-backup-run-44917ef8f4c4 Creating 
+ Container sermsook-backup-run-44917ef8f4c4 Created 
+Integrity check, 2026-11-30 23:18:42
+  A (before): /backups/logs/manifest_sermsook_20261130_231821.txt
+  B (after):  /backups/drill/20261130_231818_disk_after.txt
+
+    Table                        Backup_set       Restored   Rows   SHA-256  Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------------
+    clinic.staff                          4              4   ✓    match    445c7bb7a69a2acc
+    clinic.patients                     250            250   ✓    match    3dc3c14522463879
+    clinic.medical_history              244            244   ✓    match    c51ffe1587f4205c
+    clinic.procedures                    30             30   ✓    match    01b75bb491488039
+    clinic.appointments                 452            452   ✓    match    b96497d084a6d1b9
+    clinic.treatments                   373            373   ✓    match    82897aadc5d20ab3
+    clinic.payments                     356            356   ✓    match    57e167e89a312b09
+    audit.audit_log                       0              0   ✓    match    e3b0c44298fc1c14
+    TOTAL (8 tables)                   1709           1709
+
+  Exact row counts: 8 of 8 tables match (1709 rows -> 1709 rows) ✓
+  Table content SHA-256: 8 of 8 tables identical ✓
+  RESULT: 100% of the data recovered ✓
+[2026-11-30 23:18:43]   exit code 0, 0,9 s
+
+[2026-11-30 23:18:43] > docker compose --profile check run --rm -T checker
+ Container sermsook-checker-run-b95a0ee2ce4f Creating 
+ Container sermsook-checker-run-b95a0ee2ce4f Created 
+=====================================================================
+ Sermsook Dental Clinic - requirement check   2026-11-30 16:18 UTC
+ Target: db:5432/sermsook (TLS required)
+=====================================================================
+
+S0  Course scope: PostgreSQL 16, 4-8 tables, 200-2,000 synthetic rows, view + routine
+   [PASS] Server is PostgreSQL 16
+   [PASS] Database is UTF-8 with ICU locale th-TH
+   [PASS] Thai sorting is correct ('เกม' sorts before 'ขา')
+   [PASS] Time zone is Asia/Bangkok
+   [PASS] 8 tables (S1 plan), each with a primary key
+   [PASS] At least one view and one routine
+   [PASS] Data tables hold 200-2,000 rows in total
+   [PASS] Every data row is marked is_synthetic = true
+
+R1  RPO 15 min - part tested now: WAL archiving every 5 minutes to a second volume
+   [PASS] archive_mode is on and wal_level is replica
+   [PASS] A WAL file is archived at least every 5 minutes (archive_timeout <= 300 s)
+   [PASS] WAL files go to the separate wal_archive volume
+   [PASS] The archiver has 0 failures
+   [INFO] Base backups, WAL replay and the measured RPO: backup/backup.sh logs and the DR drill.
+
+R2  RTO 2 hours
+   [DEFERRED] Timed in the DR drill with backup/restore.sh (backups/logs/restore_*.log).
+
+R3  Restore is complete (100% of rows in 8 tables)
+   [DEFERRED] Proved by every nightly restore test (row count + SHA-256). Baseline now (rows, MD5):
+          clinic.staff             4  d08e21ad1e9fc60bb0afd8b2bb9af67a
+          clinic.patients          250  479eabe43d21bcb1dee618be6039cd0a
+          clinic.medical_history   244  ab3cf08d4a6439efbf577150c0dbda7f
+          clinic.procedures        30  d7ae61af68958e6ee0cda524b9aa2314
+          clinic.appointments      452  0c11898276b65e2e913b0123746dc792
+          clinic.treatments        373  cbe174f8114629399716747c0a8ecd54
+          clinic.payments          356  3126bf04e1752bd378e6012f22b399d8
+          audit.audit_log          0  -
+
+R4  Nightly backups, 30 days + 12 months, 3 copies
+   [DEFERRED] See backups/logs/nightly_*.log (3 locations listed).
+
+R5  Least privilege: 4 roles, permission matrix (32 actions)
+   [PASS] The 4 S1 roles exist and cannot log in
+   [PASS] dentist   read medical history
+   [PASS] dentist   update medical history
+   [PASS] dentist   read treatment notes
+   [PASS] dentist   add a treatment
+   [PASS] dentist   read patients
+   [PASS] dentist   read appointments
+   [PASS] dentist   read ID / passport numbers
+   [PASS] dentist   delete a patient
+   [PASS] dentist   delete a treatment
+   [PASS] dentist   read payments
+   [PASS] dentist   change the audit log
+   [PASS] frontdesk read medical history
+   [PASS] frontdesk read treatment notes
+   [PASS] frontdesk read X-ray file paths
+   [PASS] frontdesk read treatments to take payment
+   [PASS] frontdesk register a patient
+   [PASS] frontdesk update a patient's phone
+   [PASS] frontdesk book an appointment
+   [PASS] frontdesk change an appointment status
+   [PASS] frontdesk take a payment
+   [PASS] frontdesk delete an appointment
+   [PASS] frontdesk delete a payment
+   [PASS] frontdesk delete a patient
+   [PASS] report    read income (payments)
+   [PASS] report    count appointments
+   [PASS] report    read the monthly summary
+   [PASS] report    read patients
+   [PASS] report    read medical history
+   [PASS] report    read appointment purpose
+   [PASS] report    change a payment
+   [PASS] dba       delete a payment (only DBA may)
+   [PASS] dba       change the schema
+   [PASS] No role except dba_role holds DELETE on any clinic table
+
+R6  Protect data in transit, passwords, network range, 0 shared logins
+   [PASS] Passwords stored as SCRAM-SHA-256
+   [PASS] pg_hba.conf: /etc/postgresql/pg_hba.conf, no errors, no trust/md5/password/ident
+   [PASS] Network logins accepted only from localhost or private (clinic) ranges
+   [PASS] Only TLS (hostssl) rules accept; plain host rules reject
+   [PASS] TLS is on and this session is encrypted
+   [PASS] A connection without TLS is refused
+   [PASS] Superuser 'postgres' cannot log in over the network
+   [PASS] A wrong password is refused
+   [PASS] Every account password has 12+ characters
+   [PASS] The server refuses a weak password (passwordcheck)
+   [PASS] 0 shared logins: each clinic login belongs to exactly one staff member
+   [PASS] No login is a superuser except 'postgres'
+   [INFO] AES-256 backups and the wrong-key test: every nightly run (backup/backup.sh, step 9).
+
+R7  Audit trail: 100% of changes logged with old and new values; log cannot be changed
+   [PASS] Audit triggers on medical_history and treatments (and 4 more tables)
+   [PASS] 20 test changes by 3 logins: 20 of 20 in audit_log with who, when, old and new values
+   [PASS] The 10 edits were reverted (old value of edit = new value of revert)
+   [PASS] A staff role cannot UPDATE the log
+   [PASS] Entries younger than 1 year cannot be deleted, even by the DBA
+   [PASS] The auditor account cannot read the stored (health) values
+   [PASS] Server log: connections, disconnections and DDL; files kept ~31 days
+
+R8  Retention: staff cannot delete; records over 5 years listed for manual review
+   [PASS] Staff roles hold 0 DELETE privileges
+   [PASS] Review list shows only records with no visit for 5+ years
+   [PASS] Those old records are still in the database (nothing deleted automatically)
+
+R9  Thai and foreign patients: names in any script, Thai ID or passport, search
+   [PASS] id_type + id_number columns; no national_id column; ID is optional
+   [PASS] At least 20% of synthetic patients are foreigners with passports
+   [PASS] 0 synthetic Thai IDs have a valid check digit (none can be real)
+   [PASS] All synthetic phone numbers are in the 099-000-xxxx range
+   [PASS] Test: Thai-only name + Thai ID is saved and found by name and ID
+   [PASS] Test: English-only name + passport is saved and found by name and passport
+   [PASS] Test: mixed Thai/Latin name without any ID is saved and found
+   [PASS] Existing patient found by DN and by phone number
+   [PASS] Search by name answers in under 1 second (33 ms incl. login)
+
+R10  Offline appointment list - part tested now: the 7-day list view
+   [PASS] View has exactly: time, DN, name, phone, purpose
+   [PASS] Front desk can read it; it holds only the next 7 days
+   [PASS] Report role cannot read the list (it has names and phones)
+   [INFO] Printable list: written every evening by the backup job to offline/next_7_days.html.
+
+=====================================================================
+ Checks passed: 80 / 80 (100%)
+ Requirement groups fully passed: 8 / 8   (S0:PASS R1:PASS R5:PASS R6:PASS R7:PASS R8:PASS R9:PASS R10:PASS)
+ Not tested by this script (see backup logs and drill): R2, R3, R4
+=====================================================================
+[2026-11-30 23:18:47]   exit code 0, 4,3 s
+
+[2026-11-30 23:18:47] > docker compose run --rm -T backup nightly
+ Container sermsook-backup-run-b36c1a86e260 Creating 
+ Container sermsook-backup-run-b36c1a86e260 Created 
+=====================================================================================
+ Sermsook Dental Clinic - nightly backup and restore verification
+ Set:        sermsook_20261130_231847
+ Started:    2026-11-30 23:18:47 (Asia/Bangkok)
+ Runs on:    b11580beef49   in a Docker container: yes
+ Source:     backup_agent@db:5432/sermsook (TLS)
+ Locations:  local=/backups/local  usb=/usb  offsite=/offsite
+ Retention:  daily 30 days + monthly 12 months; WAL archive 7 days
+ Tools:      pg_dump (PostgreSQL) 16.15 (Debian 16.15-1.pgdg13+2), OpenSSL 3.5.7
+=====================================================================================
+2026-11-30 23:18:47  STEP 1  Preflight
+2026-11-30 23:18:47  [ OK ] Connected with TLS: PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2) | ssl=true | archive_mode=on
+2026-11-30 23:18:47  STEP 2  Offline appointment list for the next 7 days (R10)
+2026-11-30 23:18:48  [ OK ] Printable list written: /offline/next_7_days.html (24 appointments, 0.0 s)
+2026-11-30 23:18:48  STEP 3  Logical backup (pg_dump) and table manifest from ONE snapshot
+2026-11-30 23:18:48  [ OK ] Snapshot exported: 00000003-000000D7-1 (REPEATABLE READ, read-only)
+2026-11-30 23:18:48  [ OK ] Manifest: row count + SHA-256 of 8 tables (1729 rows, 0.0 s)
+2026-11-30 23:18:48  [ OK ] pg_dump -Fc finished: sermsook.dump, 84K, 0.1 s
+2026-11-30 23:18:48  [ OK ] Roles saved without passwords: roles.sql (15 roles)
+2026-11-30 23:18:48  STEP 4  Physical base backup (pg_basebackup) for point-in-time recovery (R1)
+2026-11-30 23:18:48  [ OK ] Base backup finished: base.tar.gz 4.2M + pg_wal.tar.gz 20K, 0.5 s
+2026-11-30 23:18:48  [ OK ] Server configuration copied into the set
+2026-11-30 23:18:48  STEP 5  SHA-256 checksums of every file in the set
+          7f47e2797ee73b2a8caf4f4919839e36c562a2a4cb453582e51b9e7e40f1e309  ./base/backup_manifest
+          e8ca0a85c4eaae379009a8b3674ccbd434fd01d3daa19da121df6b9b882028a3  ./base/base.tar.gz
+          85ecc8a8f5f54262212448353e9fad6c1c3635d7be3845d7fd4a655289c6410b  ./base/pg_wal.tar.gz
+          1ef7611b78803541c3e0dc2f598729098f5173db2637657b75ccf5c84923d29f  ./config/pg_hba.conf
+          88267242db5dc9406feca26e8c51ea8674868c8298fc68ddd77037958d61ef92  ./config/postgresql.conf
+          83af379efa427902814a79b6178372385194f5fe0d609df7df593ce122577a8d  ./manifest.txt
+          ffe21534a02ab1d873e8a47dc35beeb2fa35bbadb5d550eddfec7c5b7e4f85c8  ./roles.sql
+          32a72610f97f472348663559a20a0bc19eff2460d8f57292eff531da6146a634  ./sermsook.dump
+2026-11-30 23:18:48  [ OK ] SHA256SUMS written and checked (8 files)
+2026-11-30 23:18:48  STEP 6  Encrypt the set (AES-256-CBC, PBKDF2 200,000 rounds) (R6)
+2026-11-30 23:18:48  [ OK ] Encrypted: sermsook_20261130_231847.tar.enc (4.6M), SHA-256 a8b480632af2a73f...
+2026-11-30 23:18:48  [ OK ] File starts with the OpenSSL 'Salted__' header: no plain data visible
+2026-11-30 23:18:48  STEP 7  Copy 1 of 3: local backup folder
+2026-11-30 23:18:48  [ OK ] local:   /backups/local/sermsook_20261130_231847.tar.enc  sha256sum -c: OK
+2026-11-30 23:18:48  STEP 8  Restore test: decrypt the stored local copy and restore it into a separate scratch server
+2026-11-30 23:18:49  [ OK ] Decrypted copy is identical to the original (SHA-256 of the tar matches)
+          ./base/backup_manifest: OK
+          ./base/base.tar.gz: OK
+          ./base/pg_wal.tar.gz: OK
+          ./config/pg_hba.conf: OK
+          ./config/postgresql.conf: OK
+          ./manifest.txt: OK
+          ./roles.sql: OK
+          ./sermsook.dump: OK
+2026-11-30 23:18:49  [ OK ] SHA256 checksum match: all 8 files ✓
+2026-11-30 23:18:50  [ OK ] Scratch server started (empty PostgreSQL 16.15, socket only, port 5499)
+2026-11-30 23:18:50  [ OK ] Scratch database sermsook_restore_test created (UTF-8, ICU th-TH)
+2026-11-30 23:18:50  [ OK ] Roles restored from roles.sql (15 roles; passwords are not in backups)
+2026-11-30 23:18:50  [ OK ] pg_restore into sermsook_restore_test completed with 0 errors in 1.8 s (from empty server to restored data)
+
+    Table                       Source rows  Restored rows   Rows   SHA-256  Table content SHA-256 (first 16)
+    ------------------------------------------------------------------------------------------------
+    clinic.staff                          4              4   ✓    match    445c7bb7a69a2acc
+    clinic.patients                     250            250   ✓    match    3dc3c14522463879
+    clinic.medical_history              244            244   ✓    match    c51ffe1587f4205c
+    clinic.procedures                    30             30   ✓    match    01b75bb491488039
+    clinic.appointments                 452            452   ✓    match    b96497d084a6d1b9
+    clinic.treatments                   373            373   ✓    match    82897aadc5d20ab3
+    clinic.payments                     356            356   ✓    match    57e167e89a312b09
+    audit.audit_log                      20             20   ✓    match    6e36dc7aa8101e1f
+    TOTAL (8 tables)                   1729           1729
+
+2026-11-30 23:18:50  [ OK ] Exact row-count verification: 8 of 8 tables match (1729 rows → 1729 rows) ✓
+2026-11-30 23:18:50  [ OK ] Table content SHA-256: 8 of 8 tables identical ✓
+2026-11-30 23:18:50  [ OK ] Restored database also has its audit triggers (6) and roles; scratch server removed after the test
+2026-11-30 23:18:51  STEP 9  Try to open the backup with a wrong key (must fail) (R6)
+2026-11-30 23:18:51  [ OK ] Wrong key: decryption refused ('bad decrypt') ✓
+2026-11-30 23:18:51  STEP 10 Copies 2 and 3: USB disk and off-site folder (every local set missing there is copied)
+2026-11-30 23:18:51  [ OK ] usb:     /usb/sermsook_20261130_231847.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 23:18:51  [ OK ] offsite: /offsite/sermsook_20261130_231847.tar.enc  sha256sum -c: OK (1 set(s) copied this run)
+2026-11-30 23:18:51  STEP 11 Retention: daily 30 days, monthly 12 months (R4)
+2026-11-30 23:18:51  [ OK ] Retention on local: 3 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:51  [ OK ] Retention on usb: 3 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:51  [ OK ] Retention on offsite: 3 daily + 0 monthly sets kept, 0 deleted
+2026-11-30 23:18:51  [ OK ] WAL archive: 14 files (3.0M), 0 older than 7 days removed
+2026-11-30 23:18:51  STEP 12 Listing of all three locations (R4)
+          [local] /backups/local
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+            -rw-------  4751392  sermsook_20261130_231847.tar.enc
+          [usb] /usb
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+            -rw-------  4751392  sermsook_20261130_231847.tar.enc
+          [offsite] /offsite
+            -rw-------  4700192  sermsook_20261130_225511.tar.enc
+            -rw-------  4730912  sermsook_20261130_231821.tar.enc
+            -rw-------  4751392  sermsook_20261130_231847.tar.enc
+=====================================================================================
+ RESULT: SUCCESS   set sermsook_20261130_231847
+ Backup completed ✓   Restore completed ✓   SHA256 checksum match ✓   Row counts match exactly ✓
+ Restore test time 1.8 s   Total run time 3.9 s
+ Log: /backups/logs/nightly_20261130_231847.log
+=====================================================================================
+[2026-11-30 23:18:52]   exit code 0, 4,7 s
+
